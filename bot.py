@@ -82,6 +82,7 @@ db_data = load_db()
 # ==========================================
 tz = pytz.timezone('Asia/Kolkata')
 waiting_for_maint_msg = set()
+pending_battles = {}
 
 def is_admin(uid):
     return str(uid) == str(ADMIN_ID)
@@ -97,6 +98,21 @@ def get_ist_today():
 
 def get_ist_yesterday():
     return (datetime.now(tz) - timedelta(days=1)).strftime('%Y-%m-%d')
+
+def ensure_user_record(uid, name="Student"):
+    uid = str(uid)
+    if uid not in db_data['users']:
+        db_data['users'][uid] = {
+            "_id": uid, "name": name, "xp": 0, "mistakes": [],
+            "streak": 0, "best_streak": 0, "last_active_date": "",
+            "stats": {"quizzes_played": 0, "total_correct": 0, "total_wrong": 0, "total_questions": 0}
+        }
+    u = db_data['users'][uid]
+    u.setdefault("streak", 0)
+    u.setdefault("best_streak", 0)
+    u.setdefault("last_active_date", "")
+    u.setdefault("stats", {"quizzes_played": 0, "total_correct": 0, "total_wrong": 0, "total_questions": 0})
+    return u
 
 def get_maint_panel():
     status = is_maintenance()
@@ -116,6 +132,127 @@ def get_maint_panel():
         f"<i>Note: Admin ({ADMIN_ID}) bypasses maintenance automatically.</i>"
     )
     return text, markup
+
+# ==========================================
+# ⚔️ CRASH-PROOF 1v1 FROST BATTLE ENGINE
+# ==========================================
+battle_rooms = {}
+battle_lock = threading.Lock()
+
+def cleanup_old_battles():
+    now = time.time()
+    expired = []
+    for code, r in battle_rooms.items():
+        age = now - r.get('updated_at', now)
+        if (r['status'] == 'finished' and age > 300) or (age > 900):
+            expired.append(code)
+    for code in expired:
+        battle_rooms.pop(code, None)
+
+def get_battle_topics_list(lang='en'):
+    topics = {}
+    total_all = 0
+    for doc in db_data.get('questions', []):
+        if doc.get('medium', 'hi') != lang:
+            continue
+        qs = doc.get('data', [])
+        if not qs:
+            continue
+        total_all += len(qs)
+        path = doc.get('path', [])
+        # Use 2nd folder if path starts with Class 12 (e.g. Physics, Chemistry), else 1st
+        if len(path) >= 2 and path[0].strip().lower() == 'class 12':
+            subject = path[1].strip()
+        elif len(path) >= 1:
+            subject = path[0].strip()
+        else:
+            subject = "General"
+        topics[subject] = topics.get(subject, 0) + len(qs)
+    res = [{"name": "ALL", "label": f"🔀 All Random Mix ({total_all} Qs)", "count": total_all}]
+    for k in sorted(topics.keys()):
+        res.append({"name": k, "label": f"🧊 {k} ({topics[k]} Qs)", "count": topics[k]})
+    return res
+
+def collect_battle_questions(topic='ALL', lang='en'):
+    pool = []
+    for doc in db_data.get('questions', []):
+        if doc.get('medium', 'hi') != lang:
+            continue
+        qs = doc.get('data', [])
+        if not qs:
+            continue
+        if topic == 'ALL':
+            pool.extend(qs)
+        else:
+            path = doc.get('path', [])
+            if any(p.strip().lower() == topic.strip().lower() for p in path):
+                pool.extend(qs)
+    return pool
+
+def advance_battle_state(room):
+    """Thread-safe deterministic state machine. Always call inside battle_lock! Returns True if DB needs save."""
+    now = time.time()
+    need_db_save = False
+
+    if room['status'] == 'countdown':
+        if now - room['countdown_start'] >= 3.0:
+            room['status'] = 'playing'
+            room['current_idx'] = 0
+            room['q_start_time'] = now
+            room['advance_at'] = 0
+            room['updated_at'] = now
+
+    elif room['status'] == 'playing':
+        idx = room['current_idx']
+        p_list = list(room['players'].values())
+        all_answered = len(p_list) >= 2 and all(idx in p['answers'] for p in p_list)
+        elapsed = now - room['q_start_time']
+
+        if all_answered and room['advance_at'] == 0:
+            room['advance_at'] = now + 1.6
+            room['updated_at'] = now
+
+        should_advance = False
+        if room['advance_at'] > 0 and now >= room['advance_at']:
+            should_advance = True
+        elif elapsed >= (room['timer'] + 1.5):
+            should_advance = True
+
+        if should_advance:
+            for p in p_list:
+                if idx not in p['answers']:
+                    p['answers'][idx] = {"choice": -1, "points": 0, "is_fast": False}
+            room['current_idx'] += 1
+            room['advance_at'] = 0
+            room['updated_at'] = now
+
+            if room['current_idx'] >= len(room['questions']):
+                room['status'] = 'finished'
+                if not room['xp_awarded']:
+                    room['xp_awarded'] = True
+                    scores = sorted(p_list, key=lambda x: (x['score'], x['fast_hits']), reverse=True)
+                    is_draw = len(scores) >= 2 and scores[0]['score'] == scores[1]['score']
+                    winner_uid = None if is_draw else scores[0]['uid']
+                    room['winner_uid'] = winner_uid
+                    room['is_draw'] = is_draw
+
+                    for p in p_list:
+                        if is_draw:
+                            bonus = 10
+                        elif p['uid'] == winner_uid:
+                            bonus = 25
+                        else:
+                            bonus = 5
+                        p['xp_reward'] = bonus
+                        u = ensure_user_record(p['uid'], p['name'])
+                        u['xp'] = u.get('xp', 0) + bonus
+                        u['name'] = p['name']
+                        db_data['logs'].append({"uid": p['uid'], "name": p['name'], "score": bonus, "ts": now})
+                    need_db_save = True
+            else:
+                room['q_start_time'] = now
+
+    return need_db_save
 
 # ==========================================
 # ⏰ BACKGROUND SCHEDULER TASKS 
@@ -565,6 +702,19 @@ def finish_group_quiz(chat_id):
 # ==========================================
 # 🤖 BOT HANDLERS (Private Chat)
 # ==========================================
+def send_battle_invite_card(chat_id, code):
+    markup = InlineKeyboardMarkup()
+    battle_url = f"{WEB_APP_URL}?lang=en&battle={code}"
+    markup.add(InlineKeyboardButton(f"⚔️ JOIN BATTLE #{code} ⚔️", web_app=WebAppInfo(url=battle_url), style="success"))
+    msg = (
+        f"⚔️ <b>1v1 FROST BATTLE CHALLENGE!</b> ❄️\n\n"
+        f"<blockquote>🔑 <b>Room Code:</b> <code>{code}</code>\n"
+        f"⚡ <b>Mode:</b> Speed Bonus (+3 Fast / +2 Normal)\n"
+        f"🏆 <b>Winner Reward:</b> +25 Bonus XP</blockquote>\n\n"
+        f"<i>Tap the button below to jump straight into the arena!</i>"
+    )
+    bot.send_message(chat_id, msg, reply_markup=markup, parse_mode="HTML")
+
 def send_welcome_menu(chat_id, first_name, user_id, lang):
     markup = InlineKeyboardMarkup()
     app_url = f"{WEB_APP_URL}?lang={lang}"
@@ -607,12 +757,26 @@ def start(m):
         )
         return
 
+    # Check deep-link for 1v1 battle (/start battle_4829)
+    parts = m.text.split(maxsplit=1)
+    battle_code = None
+    if len(parts) == 2 and parts[1].strip().startswith("battle_"):
+        raw_code = parts[1].strip().replace("battle_", "").strip()
+        if raw_code.isdigit() and len(raw_code) == 4:
+            battle_code = raw_code
+
     if not check_membership(int(uid)):
+        if battle_code:
+            pending_battles[uid] = battle_code
         markup = InlineKeyboardMarkup()
         markup.add(InlineKeyboardButton("📢 Join Channel (यहाँ जुड़ें)", url=CHANNEL_LINK, style="primary"))
         markup.add(InlineKeyboardButton("🔄 Check Status", callback_data="check_sub", style="success"))
         msg_text = "🎓 <b>Welcome! / आपका स्वागत है!</b>\n\n🇬🇧 Please join our official channel to continue.\n🇮🇳 कृपया नीचे दिए गए बटन से चैनल ज्वाइन करें।"
         bot.send_message(m.chat.id, msg_text, reply_markup=markup, parse_mode="HTML")
+        return
+
+    if battle_code:
+        send_battle_invite_card(m.chat.id, battle_code)
         return
         
     user = db_data['users'].get(uid, {})
@@ -631,9 +795,8 @@ def set_language(call):
     bot.answer_callback_query(call.id, "Language Updated!")
     uid = str(call.from_user.id)
     lang = call.data.split("_")[1] 
-    if uid not in db_data['users']:
-        db_data['users'][uid] = {"_id": uid, "name": call.from_user.first_name, "xp": 0, "mistakes": []}
-    db_data['users'][uid]['medium'] = lang
+    u = ensure_user_record(uid, call.from_user.first_name)
+    u['medium'] = lang
     save_db(db_data)
     bot.delete_message(call.message.chat.id, call.message.message_id)
     send_welcome_menu(call.message.chat.id, call.from_user.first_name, uid, lang)
@@ -660,13 +823,17 @@ def change_lang(m):
 
 @bot.callback_query_handler(func=lambda call: call.data == "check_sub")
 def callback_check(call):
-    uid = call.from_user.id
+    uid = str(call.from_user.id)
     if is_maintenance() and not is_admin(uid):
         return bot.answer_callback_query(call.id, "❄️ Bot is under maintenance!", show_alert=True)
-    if check_membership(uid):
+    if check_membership(int(uid)):
         bot.answer_callback_query(call.id, "✅ Verified!")
         bot.delete_message(call.message.chat.id, call.message.message_id)
-        send_welcome_menu(call.message.chat.id, call.from_user.first_name, uid, "hi") 
+        pending_code = pending_battles.pop(uid, None)
+        if pending_code:
+            send_battle_invite_card(call.message.chat.id, pending_code)
+        else:
+            send_welcome_menu(call.message.chat.id, call.from_user.first_name, uid, "hi") 
     else: bot.answer_callback_query(call.id, "❌ Not Joined Yet!", show_alert=True)
 
 @bot.message_handler(commands=['broadcast', 'backup'])
@@ -716,7 +883,7 @@ def handle_docs(message):
     except Exception as e: bot.reply_to(message, f"Error: {e}")
 
 # ==========================================
-# 🌐 API ROUTES
+# 🌐 API ROUTES (MAIN + 1v1 BATTLE)
 # ==========================================
 @app.route('/')
 def index(): 
@@ -796,6 +963,259 @@ def report_question():
         print(f"Report Send Error: {e}")
         return jsonify({"error": "Failed to send report"}), 500
 
+# --- ⚔️ 1v1 BATTLE API ENDPOINTS ---
+@app.route('/api/battle/topics')
+def battle_topics():
+    lang = request.args.get('lang', 'en')
+    return jsonify({"topics": get_battle_topics_list(lang)})
+
+@app.route('/api/battle/create', methods=['POST'])
+def battle_create():
+    data = request.json or {}
+    uid = str(data.get('uid', ''))
+    if is_maintenance() and not is_admin(uid):
+        return jsonify({"error": "Under Maintenance"})
+
+    name = str(data.get('name', 'Player 1'))[:24]
+    topic = str(data.get('topic', 'ALL'))
+    lang = str(data.get('lang', 'en'))
+    count = int(data.get('count', 10))
+    timer_sec = int(data.get('timer', 20))
+
+    count = max(3, min(count, 25))
+    timer_sec = max(10, min(timer_sec, 60))
+
+    pool = collect_battle_questions(topic, lang)
+    if not pool:
+        pool = collect_battle_questions('ALL', lang)
+    if not pool:
+        return jsonify({"error": "No questions available for battle!"})
+
+    random.shuffle(pool)
+    selected_qs = pool[:min(count, len(pool))]
+
+    with battle_lock:
+        cleanup_old_battles()
+        code = None
+        for _ in range(50):
+            c = str(random.randint(1000, 9999))
+            if c not in battle_rooms:
+                code = c
+                break
+        if not code:
+            return jsonify({"error": "Server busy, try again!"})
+
+        now = time.time()
+        battle_rooms[code] = {
+            "code": code,
+            "status": "waiting",
+            "topic": "All Mix" if topic == "ALL" else topic,
+            "timer": timer_sec,
+            "questions": selected_qs,
+            "current_idx": 0,
+            "countdown_start": 0,
+            "q_start_time": 0,
+            "advance_at": 0,
+            "created_at": now,
+            "updated_at": now,
+            "xp_awarded": False,
+            "winner_uid": None,
+            "is_draw": False,
+            "players": {
+                uid: {
+                    "uid": uid, "name": name, "score": 0,
+                    "correct": 0, "fast_hits": 0, "xp_reward": 0, "answers": {}
+                }
+            }
+        }
+
+    return jsonify({
+        "status": "ok",
+        "code": code,
+        "share_link": f"https://t.me/{CLEAN_BOT_USERNAME}?start=battle_{code}",
+        "total_q": len(selected_qs),
+        "topic": battle_rooms[code]["topic"]
+    })
+
+@app.route('/api/battle/join', methods=['POST'])
+def battle_join():
+    data = request.json or {}
+    uid = str(data.get('uid', ''))
+    if is_maintenance() and not is_admin(uid):
+        return jsonify({"error": "Under Maintenance"})
+
+    name = str(data.get('name', 'Player 2'))[:24]
+    code = str(data.get('code', '')).strip()
+
+    with battle_lock:
+        cleanup_old_battles()
+        room = battle_rooms.get(code)
+        if not room:
+            return jsonify({"error": "Room not found or expired!"})
+
+        if uid in room['players']:
+            room['players'][uid]['name'] = name
+            return jsonify({"status": "ok", "code": code})
+
+        if room['status'] != 'waiting' or len(room['players']) >= 2:
+            return jsonify({"error": "Room is already full or started!"})
+
+        now = time.time()
+        room['players'][uid] = {
+            "uid": uid, "name": name, "score": 0,
+            "correct": 0, "fast_hits": 0, "xp_reward": 0, "answers": {}
+        }
+        room['status'] = 'countdown'
+        room['countdown_start'] = now
+        room['updated_at'] = now
+
+    return jsonify({"status": "ok", "code": code})
+
+@app.route('/api/battle/state/<code>')
+def battle_state(code):
+    uid = str(request.args.get('uid', ''))
+    need_save = False
+
+    with battle_lock:
+        room = battle_rooms.get(str(code).strip())
+        if not room:
+            return jsonify({"error": "Room expired or cancelled."})
+
+        need_save = advance_battle_state(room)
+        now = time.time()
+        idx = room['current_idx']
+        total_q = len(room['questions'])
+
+        me = room['players'].get(uid)
+        opp = next((p for p_uid, p in room['players'].items() if p_uid != uid), None)
+
+        my_ans_obj = me['answers'].get(idx) if me else None
+        opp_ans_obj = opp['answers'].get(idx) if opp else None
+
+        q_payload = None
+        time_left = 0
+        reveal = False
+        if room['status'] == 'playing' and idx < total_q:
+            q_obj = room['questions'][idx]
+            elapsed = now - room['q_start_time']
+            time_left = max(0, int(round(room['timer'] - elapsed)))
+            reveal = (my_ans_obj is not None) or (room['advance_at'] > 0)
+            q_payload = {
+                "q": q_obj['q'],
+                "opts": q_obj['opts'],
+                "ans": q_obj['ans'] if reveal else None
+            }
+
+        countdown_left = 0
+        if room['status'] == 'countdown':
+            countdown_left = max(1, int(round(3.0 - (now - room['countdown_start']))))
+
+        resp = {
+            "status": room['status'],
+            "code": room['code'],
+            "topic": room['topic'],
+            "timer": room['timer'],
+            "total_q": total_q,
+            "current_idx": min(idx, total_q - 1) if total_q else 0,
+            "countdown_left": countdown_left,
+            "time_left": time_left,
+            "reveal": reveal,
+            "question": q_payload,
+            "me": {
+                "uid": me['uid'], "name": me['name'], "score": me['score'],
+                "correct": me['correct'], "fast_hits": me['fast_hits'],
+                "xp_reward": me['xp_reward'], "answered": my_ans_obj is not None,
+                "choice": my_ans_obj['choice'] if my_ans_obj else None,
+                "points": my_ans_obj['points'] if my_ans_obj else 0,
+                "is_fast": my_ans_obj['is_fast'] if my_ans_obj else False
+            } if me else None,
+            "opponent": {
+                "uid": opp['uid'], "name": opp['name'], "score": opp['score'],
+                "correct": opp['correct'], "fast_hits": opp['fast_hits'],
+                "answered": opp_ans_obj is not None
+            } if opp else None,
+            "winner_uid": room.get('winner_uid'),
+            "is_draw": room.get('is_draw', False)
+        }
+
+    if need_save:
+        save_db(db_data)
+
+    return jsonify(resp)
+
+@app.route('/api/battle/answer', methods=['POST'])
+def battle_answer():
+    data = request.json or {}
+    uid = str(data.get('uid', ''))
+    code = str(data.get('code', '')).strip()
+    q_idx = int(data.get('q_idx', -1))
+    choice = int(data.get('choice', -1))
+    need_save = False
+
+    with battle_lock:
+        room = battle_rooms.get(code)
+        if not room or room['status'] != 'playing':
+            return jsonify({"error": "Match not active"})
+        if uid not in room['players']:
+            return jsonify({"error": "Not in room"})
+        if q_idx != room['current_idx'] or q_idx >= len(room['questions']):
+            return jsonify({"error": "Question already moved"})
+
+        player = room['players'][uid]
+        if q_idx in player['answers']:
+            prev = player['answers'][q_idx]
+            return jsonify({
+                "status": "already",
+                "points": prev['points'],
+                "is_fast": prev['is_fast'],
+                "correct_ans": room['questions'][q_idx]['ans'],
+                "my_score": player['score']
+            })
+
+        now = time.time()
+        elapsed = now - room['q_start_time']
+        correct_ans = room['questions'][q_idx]['ans']
+
+        if choice == correct_ans:
+            is_fast = elapsed <= (room['timer'] * 0.5)
+            points = 3 if is_fast else 2
+            player['correct'] += 1
+            if is_fast:
+                player['fast_hits'] += 1
+        else:
+            is_fast = False
+            points = 0
+
+        player['score'] += points
+        player['answers'][q_idx] = {"choice": choice, "points": points, "is_fast": is_fast}
+        room['updated_at'] = now
+        need_save = advance_battle_state(room)
+
+        result = {
+            "status": "ok",
+            "points": points,
+            "is_fast": is_fast,
+            "correct_ans": correct_ans,
+            "my_score": player['score']
+        }
+
+    if need_save:
+        save_db(db_data)
+
+    return jsonify(result)
+
+@app.route('/api/battle/leave', methods=['POST'])
+def battle_leave():
+    data = request.json or {}
+    uid = str(data.get('uid', ''))
+    code = str(data.get('code', '')).strip()
+    with battle_lock:
+        room = battle_rooms.get(code)
+        if room and room['status'] == 'waiting' and uid in room['players']:
+            battle_rooms.pop(code, None)
+    return jsonify({"status": "ok"})
+
+# --- USER SYNC & LEADERBOARD ---
 @app.route('/api/user/sync', methods=['POST'])
 def sync_user():
     data = request.json or {}
@@ -809,17 +1229,7 @@ def sync_user():
     solved = data.get('solved', [])
     quiz_stats = data.get('quiz_stats') or {}
     
-    if uid not in db_data['users']:
-        db_data['users'][uid] = {
-            "_id": uid, "name": name, "xp": 0, "mistakes": [],
-            "streak": 0, "best_streak": 0, "last_active_date": "",
-            "stats": {"quizzes_played": 0, "total_correct": 0, "total_wrong": 0, "total_questions": 0}
-        }
-    user = db_data['users'][uid]
-    user.setdefault("streak", 0)
-    user.setdefault("best_streak", 0)
-    user.setdefault("last_active_date", "")
-    user.setdefault("stats", {"quizzes_played": 0, "total_correct": 0, "total_wrong": 0, "total_questions": 0})
+    user = ensure_user_record(uid, name)
 
     today = get_ist_today()
     yesterday = get_ist_yesterday()
