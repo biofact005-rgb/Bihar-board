@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>BSEB Quiz Pro — Winter Edition</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
@@ -23,6 +23,8 @@
             --text: #f0f9ff;
             --glass-bg: rgba(12, 28, 54, 0.58);
             --border: 1px solid rgba(125, 211, 252, 0.22);
+            --safe-top: 0px;
+            --safe-bottom: 0px;
         }
         * { 
             box-sizing: border-box; 
@@ -30,14 +32,18 @@
             -webkit-tap-highlight-color: transparent; 
             outline: none; 
         }
-        
+        html, body {
+            margin: 0; padding: 0; width: 100%;
+            height: 100dvh;
+            height: var(--tg-viewport-stable-height, 100dvh);
+            overflow: hidden;
+            overscroll-behavior: none;
+            touch-action: pan-y;
+        }
         body { 
             background: var(--bg-home); 
             color: var(--text); 
             font-family: 'Poppins', sans-serif; 
-            margin: 0; 
-            height: 100vh; 
-            overflow: hidden; 
             position: relative; 
             transition: background 0.6s ease;
         }
@@ -93,7 +99,7 @@
 
         /* --- 4. ADMIN MAINTENANCE BANNER & FULL MAINTENANCE OVERLAY --- */
         #admin-maint-pill {
-            display: none; position: fixed; top: 8px; left: 50%; transform: translateX(-50%);
+            display: none; position: fixed; top: calc(8px + var(--safe-top)); left: 50%; transform: translateX(-50%);
             z-index: 999; background: rgba(251, 113, 133, 0.22); border: 1px solid var(--danger);
             color: #ffe4e6; padding: 4px 12px; border-radius: 20px; font-size: 0.68rem;
             font-family: 'Orbitron'; backdrop-filter: blur(10px); letter-spacing: 0.8px;
@@ -119,10 +125,10 @@
         }
         @keyframes spinSlow { 100% { transform: rotate(360deg); } }
 
-        /* --- STREAK TOAST --- */
+        /* --- TOAST BANNER --- */
         #toast-banner {
-            position: fixed; top: -90px; left: 50%; transform: translateX(-50%);
-            z-index: 10002; width: 90%; max-width: 350px;
+            position: fixed; top: -110px; left: 50%; transform: translateX(-50%);
+            z-index: 10002; width: 90%; max-width: 360px;
             background: linear-gradient(135deg, rgba(14, 42, 78, 0.96), rgba(8, 22, 46, 0.96));
             border: 1px solid var(--primary); border-radius: 18px; padding: 13px 18px;
             box-shadow: 0 12px 35px rgba(0,0,0,0.6), 0 0 25px var(--primary-glow);
@@ -130,7 +136,7 @@
             transition: top 0.45s cubic-bezier(0.22, 1, 0.36, 1);
             backdrop-filter: blur(14px);
         }
-        #toast-banner.show { top: 18px; }
+        #toast-banner.show { top: calc(16px + var(--safe-top)); }
 
         /* --- 5. GLACIER CRACK DOOR TRANSITION --- */
         .door-overlay {
@@ -162,6 +168,17 @@
         }
         @keyframes crackFlash { from { opacity: 0.45; height: 15%; } to { opacity: 1; height: 100%; } }
 
+        /* --- RESPONSIVE FULLSCREEN + TABLET SCREEN CONTAINER --- */
+        .screen {
+            display: none; flex-direction: column; height: 100%;
+            padding-top: calc(16px + var(--safe-top));
+            padding-bottom: calc(102px + var(--safe-bottom));
+            padding-left: max(18px, calc((100vw - 540px) / 2));
+            padding-right: max(18px, calc((100vw - 540px) / 2));
+            overflow-y: auto; overscroll-behavior-y: contain;
+            z-index: 5; position: relative;
+        }
+
         /* --- CONFIG LOCK PICKER UI --- */
         .lock-picker {
             height: 150px; overflow-y: auto; scroll-snap-type: y mandatory;
@@ -184,24 +201,22 @@
             border-bottom: 2px solid var(--primary); pointer-events: none;
             background: rgba(56, 189, 248, 0.08); z-index: 1;
         }
-        .time-btn-row { display: flex; gap: 10px; margin-top: 15px; }
+        .time-btn-row { display: flex; gap: 10px; margin-top: 12px; }
         .time-btn {
             flex: 1; padding: 12px 0; background: rgba(12, 28, 54, 0.55); border: 1px solid rgba(125, 211, 252, 0.2);
             border-radius: 12px; color: #94a3b8; font-family: 'Orbitron'; font-weight: bold;
-            cursor: pointer; transition: 0.2s; text-align: center;
+            cursor: pointer; transition: 0.2s; text-align: center; font-size: 0.88rem;
         }
         .time-btn.active { 
             background: linear-gradient(135deg, var(--primary), #0284c7); color: #020617; border-color: var(--primary-bright); 
             box-shadow: 0 0 18px var(--primary-glow); 
         }
-
-        .screen { display: none; flex-direction: column; height: 100%; padding: 20px; padding-bottom: 100px; overflow-y: auto; z-index: 5; position: relative; }
         
         /* --- 6. LIQUID GLACIER WAVE CARD & ROTATING RING --- */
         .water-card {
-            width: 100%; min-height: 162px; position: relative; overflow: hidden;
+            width: 100%; min-height: 158px; position: relative; overflow: hidden;
             background: rgba(8, 22, 44, 0.75); border: 1px solid rgba(125, 211, 252, 0.35); 
-            border-radius: 26px; display: flex; align-items: center; padding: 20px; margin-bottom: 24px;
+            border-radius: 26px; display: flex; align-items: center; padding: 20px; margin-bottom: 20px;
             backdrop-filter: blur(14px);
             box-shadow: inset 0 0 35px rgba(4, 12, 28, 0.85), 0 12px 30px rgba(0,0,0,0.45), 0 0 22px rgba(56, 189, 248, 0.14);
         }
@@ -251,13 +266,13 @@
             font-family: 'Orbitron'; box-shadow: 0 0 12px rgba(251, 191, 36, 0.25);
         }
 
-        /* --- CLASS 12 GLACIER CARD WITH SHIMMER --- */
+        /* --- CLASS 12 & 1v1 BATTLE GLACIER CARDS --- */
         .class-btn {
-            width: 100%; padding: 32px 24px;
+            width: 100%; padding: 28px 22px;
             background: linear-gradient(155deg, rgba(16, 42, 78, 0.85), rgba(6, 18, 38, 0.92));
-            border: 1px solid rgba(125, 211, 252, 0.45); border-radius: 26px; text-align: center;
+            border: 1px solid rgba(125, 211, 252, 0.45); border-radius: 24px; text-align: center;
             box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), 0 0 28px rgba(56, 189, 248, 0.16);
-            cursor: pointer; position: relative; overflow: hidden; transition: transform 0.25s, box-shadow 0.25s;
+            cursor: pointer; position: relative; overflow: hidden; transition: transform 0.25s;
             backdrop-filter: blur(12px);
         }
         .class-btn:active { transform: scale(0.97); }
@@ -270,9 +285,90 @@
         @keyframes iceShimmer { 0% { left: -120%; } 45%, 100% { left: 160%; } }
         
         .class-text {
-            font-family: 'Orbitron'; font-size: 2rem; font-weight: 900; color: var(--primary-bright);
+            font-family: 'Orbitron'; font-size: 1.9rem; font-weight: 900; color: var(--primary-bright);
             letter-spacing: 4px; text-shadow: 0 0 18px var(--primary-glow); position: relative; z-index: 2;
         }
+
+        .battle-home-btn {
+            width: 100%; padding: 20px 22px; margin-top: 16px;
+            background: linear-gradient(135deg, rgba(56, 189, 248, 0.18), rgba(129, 140, 248, 0.22), rgba(12, 24, 52, 0.88));
+            border: 1px solid rgba(165, 180, 252, 0.5); border-radius: 22px;
+            display: flex; align-items: center; justify-content: space-between;
+            cursor: pointer; position: relative; overflow: hidden;
+            box-shadow: 0 10px 28px rgba(0,0,0,0.45), 0 0 24px rgba(129, 140, 248, 0.22);
+            backdrop-filter: blur(12px); transition: transform 0.2s;
+        }
+        .battle-home-btn:active { transform: scale(0.97); }
+        .battle-live-tag {
+            background: linear-gradient(135deg, #818cf8, #38bdf8); color: #020617;
+            font-family: 'Orbitron'; font-size: 0.65rem; font-weight: 900;
+            padding: 4px 10px; border-radius: 20px; letter-spacing: 1px;
+            box-shadow: 0 0 12px rgba(129, 140, 248, 0.55);
+        }
+
+        /* --- 1v1 BATTLE ARENA STYLES --- */
+        .ice-select {
+            width: 100%; padding: 14px 16px; border-radius: 14px;
+            background: rgba(4, 12, 26, 0.82); border: 1px solid rgba(125, 211, 252, 0.35);
+            color: #f0f9ff; font-family: 'Poppins', sans-serif; font-size: 0.92rem; font-weight: 600;
+            margin-top: 8px; appearance: none;
+        }
+        .code-input {
+            width: 100%; padding: 18px; text-align: center; font-family: 'Orbitron';
+            font-size: 2.1rem; font-weight: 900; letter-spacing: 12px;
+            background: rgba(4, 12, 26, 0.8); border: 2px solid rgba(125, 211, 252, 0.4);
+            border-radius: 16px; color: var(--primary-bright); margin: 14px 0 18px;
+        }
+        .code-input:focus { border-color: var(--primary-bright); box-shadow: 0 0 22px var(--primary-glow); }
+
+        .big-room-code {
+            font-family: 'Orbitron'; font-size: 3.1rem; font-weight: 900; letter-spacing: 10px;
+            color: var(--primary-bright); text-shadow: 0 0 26px var(--primary-glow);
+            background: rgba(4, 12, 26, 0.72); border: 2px dashed rgba(125, 211, 252, 0.5);
+            border-radius: 20px; padding: 18px 14px; margin: 14px 0; cursor: pointer;
+        }
+        .radar-pulse {
+            display: inline-block; width: 12px; height: 12px; border-radius: 50%;
+            background: var(--primary); box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.7);
+            animation: pulseRing 1.5s infinite; margin-right: 8px;
+        }
+        @keyframes pulseRing {
+            0% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.75); }
+            70% { box-shadow: 0 0 0 14px rgba(56, 189, 248, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0); }
+        }
+
+        #battle-countdown-overlay {
+            display: none; position: fixed; inset: 0; z-index: 10004;
+            background: radial-gradient(circle at 50% 45%, #0c264a 0%, #030917 80%);
+            flex-direction: column; justify-content: center; align-items: center;
+            text-align: center; padding: 24px;
+        }
+        .cd-number {
+            font-family: 'Orbitron'; font-size: 6rem; font-weight: 900;
+            color: var(--primary-bright); text-shadow: 0 0 40px var(--primary);
+            margin: 18px 0; animation: cdPop 0.9s ease-in-out infinite;
+        }
+        @keyframes cdPop { 0%, 100% { transform: scale(0.92); } 50% { transform: scale(1.12); } }
+
+        .vs-board {
+            display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px;
+            background: var(--glass-bg); border: 1px solid rgba(125, 211, 252, 0.3);
+            border-radius: 20px; padding: 14px; margin-bottom: 12px; backdrop-filter: blur(14px);
+            flex-shrink: 0;
+        }
+        .vs-player { display: flex; flex-direction: column; }
+        .vs-player.right { align-items: flex-end; text-align: right; }
+        .vs-pname { font-size: 0.76rem; color: #cbd5e1; font-weight: 600; max-width: 110px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .vs-pscore { font-family: 'Orbitron'; font-size: 1.55rem; font-weight: 900; color: var(--primary-bright); line-height: 1.1; }
+        .vs-player.right .vs-pscore { color: #c4b5fd; }
+        .vs-pstatus { font-size: 0.66rem; color: #94a3b8; margin-top: 2px; font-weight: 600; }
+        .vs-pstatus.locked { color: var(--success); }
+
+        .vs-bars { display: flex; gap: 6px; margin-bottom: 12px; flex-shrink: 0; }
+        .vs-bar-track { flex: 1; height: 6px; background: rgba(255,255,255,0.08); border-radius: 6px; overflow: hidden; }
+        .vs-bar-fill-me { height: 100%; width: 0%; background: linear-gradient(90deg, #0284c7, var(--primary-bright)); transition: width 0.4s; }
+        .vs-bar-fill-opp { height: 100%; width: 0%; background: linear-gradient(90deg, #6366f1, #c4b5fd); margin-left: auto; transition: width 0.4s; }
 
         /* --- QUIZ UI + DYNAMIC ICE TIMER BAR --- */
         .ice-timer-track {
@@ -280,19 +376,19 @@
             border-radius: 10px; overflow: hidden; margin-bottom: 14px;
             border: 1px solid rgba(125, 211, 252, 0.18); flex-shrink: 0;
         }
-        #ice-timer-bar {
+        .ice-timer-bar-fill {
             width: 100%; height: 100%;
             background: linear-gradient(90deg, #0284c7, var(--primary), var(--primary-bright));
-            box-shadow: 0 0 12px var(--primary); transition: width 0.9s linear, background 0.3s;
+            box-shadow: 0 0 12px var(--primary); transition: width 0.85s linear, background 0.3s;
         }
-        #ice-timer-bar.danger {
+        .ice-timer-bar-fill.danger {
             background: linear-gradient(90deg, #e11d48, var(--danger));
             box-shadow: 0 0 15px var(--danger);
         }
 
         .q-container {
             background: var(--glass-bg); border: 1px solid rgba(125, 211, 252, 0.28);
-            border-radius: 20px; padding: 22px; padding-top: 38px; margin-bottom: 20px;
+            border-radius: 20px; padding: 22px; padding-top: 38px; margin-bottom: 18px;
             position: relative; overflow: hidden; backdrop-filter: blur(14px);
             box-shadow: 0 10px 30px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.08);
             flex-shrink: 0;
@@ -364,7 +460,7 @@
 
         /* --- FLOATING FROSTED DOCK --- */
         .dock-container {
-            position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+            position: fixed; bottom: calc(16px + var(--safe-bottom)); left: 50%; transform: translateX(-50%);
             width: 86%; max-width: 340px; height: 68px;
             background: rgba(8, 20, 42, 0.82); backdrop-filter: blur(22px);
             border: 1px solid rgba(125, 211, 252, 0.28); border-radius: 38px;
@@ -394,13 +490,8 @@
         .lb-tab.active { background: linear-gradient(135deg, var(--primary), #0284c7); color: #020617; box-shadow: 0 0 14px var(--primary-glow); }
 
         /* --- PROFILE STATS GRID --- */
-        .stats-grid {
-            display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px;
-        }
-        .stat-tile {
-            background: var(--glass-bg); border: var(--border); border-radius: 16px;
-            padding: 15px 12px; text-align: center; backdrop-filter: blur(12px);
-        }
+        .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+        .stat-tile { background: var(--glass-bg); border: var(--border); border-radius: 16px; padding: 15px 12px; text-align: center; backdrop-filter: blur(12px); }
         .stat-val { font-family: 'Orbitron'; font-size: 1.45rem; font-weight: 800; color: var(--primary-bright); }
         .stat-lbl { font-size: 0.72rem; color: #94a3b8; margin-top: 4px; letter-spacing: 0.5px; }
 
@@ -447,7 +538,7 @@
         .pal-btn.skipped { background: rgba(251, 191, 36, 0.2); border-color: var(--gold); color: var(--gold); }
 
         .btn-primary-ice {
-            width: 100%; padding: 17px; background: linear-gradient(135deg, var(--primary-bright), var(--primary), #0284c7);
+            width: 100%; padding: 16px; background: linear-gradient(135deg, var(--primary-bright), var(--primary), #0284c7);
             border: none; border-radius: 15px; color: #020617; font-weight: 800; font-family: 'Orbitron';
             box-shadow: 0 8px 25px var(--primary-glow); cursor: pointer; transition: 0.2s; letter-spacing: 1px;
         }
@@ -467,7 +558,7 @@
     <!-- Admin Maintenance Bypass Indicator -->
     <div id="admin-maint-pill">⚠️ MAINTENANCE ON (ADMIN BYPASS)</div>
 
-    <!-- Floating Toast (Streak / Report Confirmation) -->
+    <!-- Floating Toast (Streak / Report / Copy Confirmation) -->
     <div id="toast-banner">
         <span id="toast-icon" style="font-size:1.6rem;">🔥</span>
         <div>
@@ -486,6 +577,18 @@
             </p>
             <button class="btn-primary-ice" onclick="checkMaintenanceStatus(true)">🔄 CHECK STATUS</button>
         </div>
+    </div>
+
+    <!-- 1v1 Battle 3-2-1 Countdown Overlay -->
+    <div id="battle-countdown-overlay">
+        <div style="font-family:'Orbitron'; font-size:0.85rem; color:var(--primary); letter-spacing:3px; margin-bottom:10px;">❄️ MATCH FOUND ❄️</div>
+        <div style="font-family:'Orbitron'; font-size:1.2rem; font-weight:800; color:#fff;">
+            <span id="cd-p1" style="color:var(--primary-bright);">You</span>
+            <span style="margin:0 10px; color:var(--gold);">⚔️ VS ⚔️</span>
+            <span id="cd-p2" style="color:#c4b5fd;">Opponent</span>
+        </div>
+        <div class="cd-number" id="cd-num">3</div>
+        <div style="color:#94a3b8; font-size:0.82rem;">⚡ Fast Correct = <b>+3 pts</b> | Normal = <b>+2 pts</b></div>
     </div>
 
     <!-- Report Wrong Question Modal -->
@@ -509,7 +612,7 @@
 
     <!-- HOME SCREEN -->
     <div id="home-screen" class="screen" style="display:flex;">
-        <h2 style="text-align:center; font-family:'Orbitron'; color:var(--primary-bright); letter-spacing:3px; text-shadow:0 0 22px var(--primary-glow); margin-top:10px; margin-bottom:18px;">❄️ BSEB PRO ❄️</h2>
+        <h2 style="text-align:center; font-family:'Orbitron'; color:var(--primary-bright); letter-spacing:3px; text-shadow:0 0 22px var(--primary-glow); margin-top:6px; margin-bottom:16px;">❄️ BSEB PRO ❄️</h2>
         
         <div class="water-card">
             <div id="water-fill">
@@ -535,25 +638,177 @@
             </div>
         </div>
 
-        <div style="margin-top:8px;">
+        <div style="margin-top:4px;">
             <div class="class-btn" onclick="transitionTo(['Class 12'])">
                 <div class="class-text">CLASS 12</div>
                 <div style="font-size:0.78rem; color:#94a3b8; margin-top:8px; font-weight:600; letter-spacing:1.5px; position:relative; z-index:2;">❄️ TAP TO ACCESS FROST ARCHIVES</div>
             </div>
+
+            <!-- ⚔️ 1v1 FROST BATTLE ENTRY CARD -->
+            <div class="battle-home-btn" onclick="openBattleLobby()">
+                <div style="display:flex; align-items:center; gap:14px;">
+                    <span style="font-size:2rem; filter:drop-shadow(0 0 12px rgba(129,140,248,0.7));">⚔️</span>
+                    <div>
+                        <div style="font-family:'Orbitron'; font-size:1.05rem; font-weight:900; color:#fff; letter-spacing:1.2px;">1v1 FROST BATTLE</div>
+                        <div style="font-size:0.73rem; color:#bae6fd; margin-top:2px;">Challenge Friends • Speed Bonus ⚡</div>
+                    </div>
+                </div>
+                <span class="battle-live-tag">PLAY</span>
+            </div>
         </div>
 
-        <div class="glass-box" id="curse-box" style="display:none; border:1px solid rgba(251, 113, 133, 0.6); text-align:center; cursor:pointer; margin-top:22px; background:rgba(251, 113, 133, 0.08);" onclick="startMistakes()">
+        <div class="glass-box" id="curse-box" style="display:none; border:1px solid rgba(251, 113, 133, 0.6); text-align:center; cursor:pointer; margin-top:18px; background:rgba(251, 113, 133, 0.08);" onclick="startMistakes()">
             <div style="color:var(--danger); font-family:'Orbitron'; font-size:0.95rem;">🚨 WEAK SPOTS DETECTED</div>
             <div style="font-size:0.84rem; color:#cbd5e1; margin-top:5px;">Review <span id="curse-count" style="font-weight:bold; color:#fff;">0</span> saved mistakes</div>
         </div>
         
-        <div id="admin-btn" style="display:none; text-align:center; margin-top:18px;">
+        <div id="admin-btn" style="display:none; text-align:center; margin-top:16px;">
             <button onclick="mode='admin'; nav(['Class 12']);" style="background:rgba(12, 28, 54, 0.8); color:var(--primary-bright); border:1px solid rgba(125, 211, 252, 0.35); padding:9px 22px; border-radius:20px; font-size:0.72rem; font-family:'Orbitron'; cursor:pointer;">⚙️ ADMIN ARCHIVE PANEL</button>
         </div>
 
-        <div style="text-align:center; margin-top:36px; font-size:0.72rem; color:#64748b; font-family:'Orbitron'; letter-spacing: 2px;">
+        <div style="text-align:center; margin-top:28px; font-size:0.72rem; color:#64748b; font-family:'Orbitron'; letter-spacing: 2px;">
             &lt;/&gt; DEVELOPED WITH ❄️ BY ABHIJEET
         </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- ⚔️ 1v1 FROST BATTLE SCREENS                -->
+    <!-- ========================================== -->
+
+    <!-- 1v1 LOBBY SCREEN -->
+    <div id="battle-lobby-screen" class="screen">
+        <h2 style="text-align:center; font-family:'Orbitron'; color:var(--primary-bright); text-shadow:0 0 18px var(--primary-glow); margin-bottom:14px;">⚔️ 1v1 FROST ARENA</h2>
+
+        <div style="display:flex; background:rgba(12, 28, 54, 0.65); border-radius:25px; padding:5px; margin-bottom:20px; border:var(--border);">
+            <div class="lb-tab active" id="btab-create" onclick="switchBattleTab('create')">⚔️ Create Room</div>
+            <div class="lb-tab" id="btab-join" onclick="switchBattleTab('join')">🔑 Join Room</div>
+        </div>
+
+        <!-- CREATE ROOM PANEL -->
+        <div id="battle-create-panel">
+            <div class="glass-box">
+                <label style="font-size:0.76rem; color:#bae6fd; font-family:'Orbitron'; letter-spacing:1px;">SELECT SUBJECT / TOPIC</label>
+                <select id="b-topic" class="ice-select">
+                    <option value="ALL">🔀 All Random Mix</option>
+                </select>
+
+                <label style="font-size:0.76rem; color:#bae6fd; font-family:'Orbitron'; letter-spacing:1px; display:block; margin-top:18px;">QUESTIONS COUNT</label>
+                <div class="time-btn-row" id="b-count-row">
+                    <div class="time-btn" onclick="selectBattleCount(this, 5)">5 Qs</div>
+                    <div class="time-btn active" onclick="selectBattleCount(this, 10)">10 Qs</div>
+                    <div class="time-btn" onclick="selectBattleCount(this, 15)">15 Qs</div>
+                </div>
+
+                <label style="font-size:0.76rem; color:#bae6fd; font-family:'Orbitron'; letter-spacing:1px; display:block; margin-top:18px;">TIMER PER QUESTION</label>
+                <div class="time-btn-row" id="b-timer-row">
+                    <div class="time-btn" onclick="selectBattleTimer(this, 15)">15s</div>
+                    <div class="time-btn active" onclick="selectBattleTimer(this, 20)">20s</div>
+                    <div class="time-btn" onclick="selectBattleTimer(this, 30)">30s</div>
+                </div>
+            </div>
+
+            <div class="glass-box" style="padding:12px 16px; font-size:0.78rem; color:#cbd5e1; text-align:center;">
+                ⚡ <b>Speed Bonus:</b> Answer in first half of timer = <span style="color:var(--gold); font-weight:700;">+3 pts</span>, else <span style="color:var(--primary-bright); font-weight:700;">+2 pts</span>!
+            </div>
+
+            <button class="btn-primary-ice" id="btn-create-room" onclick="createBattleRoom()">❄️ CREATE BATTLE ROOM</button>
+        </div>
+
+        <!-- JOIN ROOM PANEL -->
+        <div id="battle-join-panel" style="display:none;">
+            <div class="glass-box" style="text-align:center; padding:24px 18px;">
+                <div style="font-family:'Orbitron'; font-size:0.85rem; color:#bae6fd; letter-spacing:1px;">ENTER 4-DIGIT ROOM CODE</div>
+                <input type="text" id="b-join-code" class="code-input" maxlength="4" inputmode="numeric" placeholder="0000" autocomplete="off">
+                <button class="btn-primary-ice" onclick="joinBattleRoom()">⚔️ JOIN BATTLE</button>
+            </div>
+        </div>
+
+        <button onclick="exitBattleToHome()" style="width:100%; padding:14px; background:rgba(12, 28, 54, 0.5); border:var(--border); border-radius:14px; color:#cbd5e1; margin-top:14px; font-weight:600; font-family:'Orbitron'; font-size:0.84rem;">🔙 BACK TO HOME</button>
+    </div>
+
+    <!-- 1v1 WAITING ROOM SCREEN -->
+    <div id="battle-wait-screen" class="screen" style="justify-content:center; text-align:center;">
+        <div class="glass-box" style="padding:26px 20px;">
+            <div style="font-family:'Orbitron'; font-size:0.8rem; color:var(--primary); letter-spacing:2px;">⚔️ ROOM CREATED ⚔️</div>
+            <div id="b-wait-meta" style="font-size:0.82rem; color:#94a3b8; margin-top:6px;">All Mix • 10 Qs • 20s</div>
+
+            <div class="big-room-code" id="b-room-code" onclick="copyBattleCode()">0000</div>
+            <div style="font-size:0.74rem; color:#64748b; margin-bottom:18px;">Tap code to copy</div>
+
+            <div style="display:inline-flex; align-items:center; background:rgba(56,189,248,0.1); border:1px solid rgba(125,211,252,0.25); padding:8px 16px; border-radius:20px; font-size:0.82rem; color:#e0f2fe; margin-bottom:22px;">
+                <span class="radar-pulse"></span> Waiting for friend to join...
+            </div>
+
+            <button class="btn-primary-ice" onclick="shareBattleInvite()" style="margin-bottom:12px;">📤 INVITE FRIEND ON TELEGRAM</button>
+            <button class="stop-btn" onclick="cancelBattleRoom()" style="margin-top:4px;">❌ CANCEL ROOM</button>
+        </div>
+    </div>
+
+    <!-- 1v1 LIVE BATTLE GAME SCREEN -->
+    <div id="battle-game-screen" class="screen">
+        <!-- Live VS Scoreboard -->
+        <div class="vs-board">
+            <div class="vs-player">
+                <div class="vs-pname" id="bg-my-name">You</div>
+                <div class="vs-pscore" id="bg-my-score">0</div>
+                <div class="vs-pstatus" id="bg-my-status">Ready</div>
+            </div>
+            <div style="text-align:center;">
+                <div style="font-family:'Orbitron'; font-size:0.68rem; color:#94a3b8;" id="bg-q-num">Q 1/10</div>
+                <div style="background:rgba(56,189,248,0.16); border:1px solid rgba(125,211,252,0.35); color:var(--primary-bright); padding:4px 12px; border-radius:10px; font-family:'Orbitron'; font-weight:800; font-size:0.95rem; margin-top:4px;" id="bg-timer">20s</div>
+            </div>
+            <div class="vs-player right">
+                <div class="vs-pname" id="bg-opp-name">Opponent</div>
+                <div class="vs-pscore" id="bg-opp-score">0</div>
+                <div class="vs-pstatus" id="bg-opp-status">💭 Thinking</div>
+            </div>
+        </div>
+
+        <!-- Dual Progress Bars -->
+        <div class="vs-bars">
+            <div class="vs-bar-track"><div class="vs-bar-fill-me" id="bg-my-bar"></div></div>
+            <div class="vs-bar-track"><div class="vs-bar-fill-opp" id="bg-opp-bar"></div></div>
+        </div>
+
+        <!-- Dynamic Ice Timer Bar -->
+        <div class="ice-timer-track">
+            <div id="bg-ice-bar" class="ice-timer-bar-fill"></div>
+        </div>
+
+        <div class="q-container" id="bg-q-box" style="padding-top:22px;">
+            <div id="bg-q-txt" style="font-size:1.03rem; line-height:1.6; font-weight:500; color:#f0f9ff;">Loading battle question...</div>
+        </div>
+
+        <div id="bg-opts"></div>
+
+        <div id="bg-wait-banner" style="display:none; text-align:center; padding:12px; margin-top:8px; border-radius:14px; background:rgba(56,189,248,0.12); border:var(--border); color:#bae6fd; font-size:0.84rem; font-weight:600;">
+            ⏳ Answer locked! Waiting for next question...
+        </div>
+    </div>
+
+    <!-- 1v1 BATTLE RESULT SCREEN -->
+    <div id="battle-result-screen" class="screen" style="justify-content:center; text-align:center;">
+        <div id="br-icon" style="font-size:4.2rem; filter:drop-shadow(0 0 24px rgba(251,191,36,0.5));">🏆</div>
+        <h2 id="br-title" style="font-family:'Orbitron'; font-size:1.9rem; color:var(--gold); margin:6px 0 4px; letter-spacing:2px;">VICTORY!</h2>
+        <div id="br-xp-pill" style="display:inline-block; background:rgba(52,211,153,0.18); border:1px solid var(--success); color:#6ee7b7; padding:5px 16px; border-radius:20px; font-family:'Orbitron'; font-size:0.8rem; font-weight:700; margin-bottom:22px;">+25 BONUS XP</div>
+
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; width:100%; margin-bottom:20px;">
+            <div class="glass-box" style="border-color:rgba(56,189,248,0.5); margin-bottom:0; padding:16px 12px;">
+                <div style="font-size:0.8rem; color:var(--primary-bright); font-weight:700; margin-bottom:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" id="br-my-name">You</div>
+                <div style="font-family:'Orbitron'; font-size:2.2rem; font-weight:900; color:#fff;" id="br-my-score">0</div>
+                <div style="font-size:0.72rem; color:#94a3b8; margin-top:6px;">✅ <span id="br-my-corr">0</span> Correct</div>
+                <div style="font-size:0.72rem; color:var(--gold); margin-top:2px;">⚡ <span id="br-my-fast">0</span> Fast Hits</div>
+            </div>
+            <div class="glass-box" style="border-color:rgba(165,180,252,0.45); margin-bottom:0; padding:16px 12px;">
+                <div style="font-size:0.8rem; color:#c4b5fd; font-weight:700; margin-bottom:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" id="br-opp-name">Opponent</div>
+                <div style="font-family:'Orbitron'; font-size:2.2rem; font-weight:900; color:#fff;" id="br-opp-score">0</div>
+                <div style="font-size:0.72rem; color:#94a3b8; margin-top:6px;">✅ <span id="br-opp-corr">0</span> Correct</div>
+                <div style="font-size:0.72rem; color:var(--gold); margin-top:2px;">⚡ <span id="br-opp-fast">0</span> Fast Hits</div>
+            </div>
+        </div>
+
+        <button class="btn-primary-ice" onclick="openBattleLobby()" style="margin-bottom:12px;">⚔️ PLAY ANOTHER BATTLE</button>
+        <button onclick="exitBattleToHome()" style="width:100%; padding:15px; background:rgba(12, 28, 54, 0.55); border:var(--border); border-radius:15px; color:#cbd5e1; font-family:'Orbitron'; font-weight:700;">🏠 BACK TO HOME</button>
     </div>
 
     <!-- LEADERBOARD SCREEN -->
@@ -572,7 +827,6 @@
     <div id="profile-screen" class="screen">
         <h2 style="text-align:center; font-family:'Orbitron'; color:var(--primary-bright); text-shadow:0 0 18px var(--primary-glow); margin-bottom:18px;">❄️ PROFILE & STATS</h2>
 
-        <!-- Detailed Profile Stats Dashboard -->
         <div class="stats-grid">
             <div class="stat-tile">
                 <div class="stat-val" id="st-quizzes">0</div>
@@ -671,15 +925,14 @@
         <button onclick="document.getElementById('setup-screen').style.display='none'; document.getElementById('folder-screen').style.display='flex';" style="width:100%; padding:14px; background:transparent; border:var(--border); border-radius:14px; color:#94a3b8; margin-top:10px;">CANCEL</button>
     </div>
 
-    <!-- GAME SCREEN -->
+    <!-- SOLO GAME SCREEN -->
     <div id="game-screen" class="screen">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; z-index:2;">
             <div style="background:rgba(56, 189, 248, 0.14); border:1px solid rgba(125, 211, 252, 0.3); color:var(--primary-bright); padding:5px 15px; border-radius:12px; font-size:0.95rem; font-weight:700; font-family:'Orbitron';" id="timer-box">30s</div>
             <div style="color:var(--primary-bright); font-family:'Orbitron'; font-size:1.05rem; text-shadow:0 0 12px var(--primary-glow);">SCORE: <span id="curr-score">0</span></div>
         </div>
-        <!-- Dynamic Ice Timer Bar -->
         <div class="ice-timer-track" id="ice-timer-track">
-            <div id="ice-timer-bar"></div>
+            <div id="ice-timer-bar" class="ice-timer-bar-fill"></div>
         </div>
 
         <div id="q-palette" class="q-palette"></div>
@@ -698,7 +951,7 @@
         <div class="stop-btn" onclick="finishQuiz()" style="margin-top:10px; z-index:2; position:relative;">🛑 STOP & SUBMIT</div>
     </div>
 
-    <!-- RESULT SCREEN -->
+    <!-- SOLO RESULT SCREEN -->
     <div id="result-screen" class="screen" style="justify-content:center; text-align:center;">
         <h2 style="color:var(--primary-bright); font-family:'Orbitron'; letter-spacing:2px;">❄️ RESULT</h2>
         <div style="font-size:4rem; font-weight:800; font-family:'Orbitron'; margin:8px 0; color:#fff; text-shadow:0 0 32px var(--primary-glow);" id="final-score">0</div>
@@ -734,14 +987,39 @@
     </div>
 
     <script>
+        // ==========================================
+        // 📱 TELEGRAM FULLSCREEN & ANTI-SWIPE-DOWN LOCK
+        // ==========================================
         const tg = window.Telegram.WebApp;
-        tg.expand(); 
+        tg.ready();
+        tg.expand();
         try {
+            if (typeof tg.disableVerticalSwipes === 'function') tg.disableVerticalSwipes();
+            if (typeof tg.requestFullscreen === 'function') tg.requestFullscreen();
             tg.setHeaderColor('#040b18');
             tg.setBackgroundColor('#040b18');
+            if (typeof tg.setBottomBarColor === 'function') tg.setBottomBarColor('#040b18');
         } catch(e) {}
-        
+
+        function applySafeAreas() {
+            const safeTop = (tg.safeAreaInset && tg.safeAreaInset.top) ? tg.safeAreaInset.top : 0;
+            const contentTop = (tg.contentSafeAreaInset && tg.contentSafeAreaInset.top) ? tg.contentSafeAreaInset.top : 0;
+            const safeBottom = (tg.safeAreaInset && tg.safeAreaInset.bottom) ? tg.safeAreaInset.bottom : 0;
+            const totalTop = safeTop + contentTop;
+            document.documentElement.style.setProperty('--safe-top', totalTop + 'px');
+            document.documentElement.style.setProperty('--safe-bottom', safeBottom + 'px');
+        }
+        applySafeAreas();
+        try {
+            tg.onEvent('safeAreaChanged', applySafeAreas);
+            tg.onEvent('contentSafeAreaChanged', applySafeAreas);
+            tg.onEvent('fullscreenChanged', applySafeAreas);
+            tg.onEvent('viewportChanged', applySafeAreas);
+        } catch(e) {}
+
         const user = tg.initDataUnsafe.user || {id: 123, first_name: "Student"};
+        const urlParams = new URLSearchParams(window.location.search);
+        const deepLinkBattleCode = urlParams.get('battle');
 
         let fullData = {}, path = [], selChaps = [], questions = [];
         let mistakes = [], solvedMistakes = [], reviewData = [];
@@ -899,6 +1177,7 @@
                 document.getElementById('maint-reason-txt').innerText = msg || "BSEB Quiz Pro is under maintenance. Back soon!";
                 overlay.style.display = 'flex';
                 adminPill.style.display = 'none';
+                stopBattlePolling();
                 return true;
             } else {
                 overlay.style.display = 'none';
@@ -907,6 +1186,7 @@
             }
         }
 
+        let deepLinkHandled = false;
         function checkMaintenanceStatus(isManualRetry = false) {
             fetch(`/api/status?uid=${user.id}`)
             .then(r => r.json())
@@ -915,6 +1195,10 @@
                 if(!blocked) {
                     if(isManualRetry) showToast('❄️', 'WE ARE BACK LIVE!', 'Welcome back to BSEB Quiz Pro');
                     sync();
+                    if(!deepLinkHandled && deepLinkBattleCode && /^\d{4}$/.test(deepLinkBattleCode)) {
+                        deepLinkHandled = true;
+                        joinBattleRoom(deepLinkBattleCode);
+                    }
                 } else if(isManualRetry) {
                     tg.showAlert("Still under maintenance. Please try again shortly!");
                 }
@@ -929,11 +1213,396 @@
             el.innerText = text;
             el.style.left = x + 'px'; 
             el.style.top = y + 'px';
-            if(type === 'win') { el.style.color = '#7dd3fc'; } else { el.style.color = 'var(--danger)'; }
+            if(type === 'fast') { el.style.color = '#fde047'; el.style.textShadow = '0 0 18px rgba(251,191,36,0.9)'; }
+            else if(type === 'win') { el.style.color = '#7dd3fc'; }
+            else { el.style.color = 'var(--danger)'; }
             document.body.appendChild(el);
             setTimeout(() => { el.remove(); }, 950);
         }
 
+        // ==========================================
+        // ⚔️ CRASH-PROOF 1v1 FROST BATTLE CLIENT
+        // ==========================================
+        let battleConfig = { count: 10, timer: 20 };
+        let battleState = {
+            code: null,
+            shareLink: "",
+            pollTimer: null,
+            sessionToken: 0,
+            renderedQIdx: -1,
+            localAnsweredIdx: -1,
+            finishedShown: false
+        };
+
+        function stopBattlePolling() {
+            battleState.sessionToken++;
+            if(battleState.pollTimer) {
+                clearTimeout(battleState.pollTimer);
+                battleState.pollTimer = null;
+            }
+            document.getElementById('battle-countdown-overlay').style.display = 'none';
+        }
+
+        function openBattleLobby() {
+            stopBattlePolling();
+            document.querySelectorAll('.screen').forEach(s => s.style.display = 'none');
+            document.getElementById('battle-lobby-screen').style.display = 'flex';
+            let dock = document.querySelector('.dock-container');
+            if(dock) dock.style.display = 'none';
+            switchBattleTab('create');
+
+            fetch('/api/battle/topics?lang=en')
+            .then(r => r.json())
+            .then(d => {
+                const sel = document.getElementById('b-topic');
+                if(!sel || !d.topics) return;
+                sel.innerHTML = '';
+                d.topics.forEach(t => {
+                    const opt = document.createElement('option');
+                    opt.value = t.name;
+                    opt.innerText = t.label;
+                    sel.appendChild(opt);
+                });
+            }).catch(() => {});
+        }
+
+        function switchBattleTab(which) {
+            document.getElementById('btab-create').classList.toggle('active', which === 'create');
+            document.getElementById('btab-join').classList.toggle('active', which === 'join');
+            document.getElementById('battle-create-panel').style.display = which === 'create' ? 'block' : 'none';
+            document.getElementById('battle-join-panel').style.display = which === 'join' ? 'block' : 'none';
+        }
+
+        function selectBattleCount(btn, val) {
+            document.querySelectorAll('#b-count-row .time-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            battleConfig.count = val;
+        }
+
+        function selectBattleTimer(btn, val) {
+            document.querySelectorAll('#b-timer-row .time-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            battleConfig.timer = val;
+        }
+
+        function createBattleRoom() {
+            const btn = document.getElementById('btn-create-room');
+            btn.disabled = true;
+            btn.innerText = "⏳ CREATING...";
+            const topicVal = document.getElementById('b-topic').value || 'ALL';
+
+            fetch('/api/battle/create', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    uid: user.id,
+                    name: user.first_name,
+                    topic: topicVal,
+                    lang: 'en',
+                    count: battleConfig.count,
+                    timer: battleConfig.timer
+                })
+            })
+            .then(r => r.json())
+            .then(d => {
+                btn.disabled = false;
+                btn.innerText = "❄️ CREATE BATTLE ROOM";
+                if(d.error) return tg.showAlert(d.error);
+
+                battleState.code = d.code;
+                battleState.shareLink = d.share_link;
+                battleState.renderedQIdx = -1;
+                battleState.localAnsweredIdx = -1;
+                battleState.finishedShown = false;
+
+                document.getElementById('b-room-code').innerText = d.code;
+                document.getElementById('b-wait-meta').innerText = `${d.topic} • ${d.total_q} Qs • ${battleConfig.timer}s`;
+                document.querySelectorAll('.screen').forEach(s => s.style.display = 'none');
+                document.getElementById('battle-wait-screen').style.display = 'flex';
+                startBattlePolling();
+            })
+            .catch(() => {
+                btn.disabled = false;
+                btn.innerText = "❄️ CREATE BATTLE ROOM";
+                tg.showAlert("Network error creating room.");
+            });
+        }
+
+        function joinBattleRoom(forcedCode = null) {
+            const code = (forcedCode || document.getElementById('b-join-code').value || '').trim();
+            if(!/^\d{4}$/.test(code)) return tg.showAlert("Please enter a valid 4-digit room code!");
+
+            fetch('/api/battle/join', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    uid: user.id,
+                    name: user.first_name,
+                    code: code
+                })
+            })
+            .then(r => r.json())
+            .then(d => {
+                if(d.error) {
+                    tg.showAlert(d.error);
+                    if(forcedCode) exitBattleToHome();
+                    return;
+                }
+                battleState.code = d.code;
+                battleState.renderedQIdx = -1;
+                battleState.localAnsweredIdx = -1;
+                battleState.finishedShown = false;
+                let dock = document.querySelector('.dock-container');
+                if(dock) dock.style.display = 'none';
+                startBattlePolling();
+            })
+            .catch(() => tg.showAlert("Network error joining room."));
+        }
+
+        function copyBattleCode() {
+            if(!battleState.code) return;
+            try { navigator.clipboard.writeText(battleState.code); } catch(e) {}
+            showToast('📋', 'CODE COPIED!', `Room #${battleState.code} copied to clipboard`);
+        }
+
+        function shareBattleInvite() {
+            if(!battleState.shareLink) return;
+            const text = encodeURIComponent(`⚔️ Join my 1v1 Frost Battle on BSEB Quiz Pro!\n🔑 Room Code: ${battleState.code}\n⚡ Fast Answer = +3 Speed Bonus!`);
+            const url = encodeURIComponent(battleState.shareLink);
+            tg.openTelegramLink(`https://t.me/share/url?url=${url}&text=${text}`);
+        }
+
+        function cancelBattleRoom() {
+            const code = battleState.code;
+            stopBattlePolling();
+            if(code) {
+                fetch('/api/battle/leave', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ uid: user.id, code: code })
+                }).catch(() => {});
+            }
+            battleState.code = null;
+            openBattleLobby();
+        }
+
+        function exitBattleToHome() {
+            stopBattlePolling();
+            battleState.code = null;
+            let homeBtn = document.querySelectorAll('.dock-item')[0];
+            switchTheme('home');
+            tab('home', homeBtn);
+            sync();
+        }
+
+        function startBattlePolling() {
+            stopBattlePolling();
+            const token = battleState.sessionToken;
+            pollBattleOnce(token);
+        }
+
+        function pollBattleOnce(token) {
+            if(token !== battleState.sessionToken || !battleState.code) return;
+
+            fetch(`/api/battle/state/${battleState.code}?uid=${user.id}`)
+            .then(r => r.json())
+            .then(d => {
+                if(token !== battleState.sessionToken) return;
+                if(d.error) {
+                    stopBattlePolling();
+                    tg.showAlert(d.error);
+                    exitBattleToHome();
+                    return;
+                }
+
+                if(d.status === 'waiting') {
+                    document.getElementById('battle-countdown-overlay').style.display = 'none';
+                }
+                else if(d.status === 'countdown') {
+                    document.querySelectorAll('.screen').forEach(s => s.style.display = 'none');
+                    document.getElementById('battle-game-screen').style.display = 'flex';
+                    const ov = document.getElementById('battle-countdown-overlay');
+                    ov.style.display = 'flex';
+                    document.getElementById('cd-p1').innerText = d.me ? d.me.name : user.first_name;
+                    document.getElementById('cd-p2').innerText = d.opponent ? d.opponent.name : 'Opponent';
+                    document.getElementById('cd-num').innerText = d.countdown_left > 0 ? d.countdown_left : 'GO!';
+                }
+                else if(d.status === 'playing') {
+                    document.getElementById('battle-countdown-overlay').style.display = 'none';
+                    document.querySelectorAll('.screen').forEach(s => s.style.display = 'none');
+                    document.getElementById('battle-game-screen').style.display = 'flex';
+                    renderBattlePlaying(d);
+                }
+                else if(d.status === 'finished') {
+                    stopBattlePolling();
+                    renderBattleResult(d);
+                    return;
+                }
+
+                const nextDelay = (d.status === 'countdown') ? 500 : 1000;
+                battleState.pollTimer = setTimeout(() => pollBattleOnce(token), nextDelay);
+            })
+            .catch(() => {
+                if(token === battleState.sessionToken) {
+                    battleState.pollTimer = setTimeout(() => pollBattleOnce(token), 1500);
+                }
+            });
+        }
+
+        function renderBattlePlaying(d) {
+            const me = d.me || { name: user.first_name, score: 0, answered: false };
+            const opp = d.opponent || { name: 'Opponent', score: 0, answered: false };
+
+            document.getElementById('bg-my-name').innerText = me.name;
+            document.getElementById('bg-my-score').innerText = me.score;
+            const mySt = document.getElementById('bg-my-status');
+            mySt.innerText = me.answered ? (me.is_fast ? '⚡ Fast +3!' : (me.points > 0 ? '✅ +2' : '🔒 Locked')) : '🎯 Your Turn';
+            mySt.className = 'vs-pstatus' + (me.answered ? ' locked' : '');
+
+            document.getElementById('bg-opp-name').innerText = opp.name;
+            document.getElementById('bg-opp-score').innerText = opp.score;
+            const oppSt = document.getElementById('bg-opp-status');
+            oppSt.innerText = opp.answered ? '🔒 Locked!' : '💭 Thinking';
+            oppSt.className = 'vs-pstatus' + (opp.answered ? ' locked' : '');
+
+            document.getElementById('bg-q-num').innerText = `Q ${d.current_idx + 1}/${d.total_q}`;
+            document.getElementById('bg-timer').innerText = `${d.time_left}s`;
+
+            const maxPts = Math.max(1, d.total_q * 3);
+            document.getElementById('bg-my-bar').style.width = Math.min(100, (me.score / maxPts) * 100) + '%';
+            document.getElementById('bg-opp-bar').style.width = Math.min(100, (opp.score / maxPts) * 100) + '%';
+
+            const bar = document.getElementById('bg-ice-bar');
+            const pct = Math.max(0, (d.time_left / (d.timer || 20)) * 100);
+            bar.style.width = pct + '%';
+            bar.classList.toggle('danger', d.time_left <= 5);
+
+            // Render new question only when index changes
+            if(battleState.renderedQIdx !== d.current_idx && d.question) {
+                battleState.renderedQIdx = d.current_idx;
+                battleState.localAnsweredIdx = -1;
+
+                const qBox = document.getElementById('bg-q-box');
+                qBox.classList.remove('q-slide-in');
+                void qBox.offsetWidth;
+                qBox.classList.add('q-slide-in');
+
+                document.getElementById('bg-q-txt').innerText = d.question.q;
+                const optsDiv = document.getElementById('bg-opts');
+                optsDiv.innerHTML = '';
+                document.getElementById('bg-wait-banner').style.display = 'none';
+
+                d.question.opts.forEach((optText, i) => {
+                    const btn = document.createElement('div');
+                    btn.className = 'opt-btn';
+                    btn.innerText = optText;
+                    btn.onclick = (e) => submitBattleAnswer(d.current_idx, i, btn, e);
+                    optsDiv.appendChild(btn);
+                });
+            }
+
+            // If user already answered (or server revealed), ensure visual lock
+            if((me.answered || d.reveal) && d.question && d.question.ans !== null) {
+                const allOpts = document.getElementById('bg-opts').querySelectorAll('.opt-btn');
+                allOpts.forEach(o => { o.onclick = null; o.style.pointerEvents = 'none'; });
+                if(allOpts[d.question.ans]) allOpts[d.question.ans].classList.add('correct');
+                if(me.choice !== null && me.choice >= 0 && me.choice !== d.question.ans && allOpts[me.choice]) {
+                    allOpts[me.choice].classList.add('wrong');
+                }
+                document.getElementById('bg-wait-banner').style.display = 'block';
+            }
+        }
+
+        function submitBattleAnswer(qIdx, choice, btn, event) {
+            if(battleState.localAnsweredIdx === qIdx) return;
+            battleState.localAnsweredIdx = qIdx;
+
+            const allOpts = document.getElementById('bg-opts').querySelectorAll('.opt-btn');
+            allOpts.forEach(o => { o.onclick = null; o.style.pointerEvents = 'none'; });
+            if(settings.sound) sfxClick.play();
+
+            const x = event ? event.clientX : window.innerWidth / 2;
+            const y = event ? event.clientY : window.innerHeight / 2;
+
+            fetch('/api/battle/answer', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    uid: user.id,
+                    code: battleState.code,
+                    q_idx: qIdx,
+                    choice: choice
+                })
+            })
+            .then(r => r.json())
+            .then(d => {
+                if(d.error) return;
+                if(d.points > 0) {
+                    if(btn) btn.classList.add('correct');
+                    spawnIceSparkles(x, y, d.is_fast ? 20 : 12);
+                    if(d.is_fast) showFloatingText(x, y - 30, "⚡ FAST! +3", "fast");
+                    else showFloatingText(x, y, "❄️ +2", "win");
+                    if(settings.vib && tg.HapticFeedback) tg.HapticFeedback.impactOccurred('medium');
+                } else {
+                    if(btn) btn.classList.add('wrong');
+                    if(allOpts[d.correct_ans]) allOpts[d.correct_ans].classList.add('correct');
+                    showFloatingText(x, y, "0", "loss");
+                    if(settings.sound) sfxErr.play();
+                    if(settings.vib && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('error');
+                }
+                document.getElementById('bg-my-score').innerText = d.my_score;
+                document.getElementById('bg-wait-banner').style.display = 'block';
+            }).catch(() => {});
+        }
+
+        function renderBattleResult(d) {
+            if(battleState.finishedShown) return;
+            battleState.finishedShown = true;
+
+            const me = d.me || { name: user.first_name, score: 0, correct: 0, fast_hits: 0, xp_reward: 5 };
+            const opp = d.opponent || { name: 'Opponent', score: 0, correct: 0, fast_hits: 0 };
+
+            document.querySelectorAll('.screen').forEach(s => s.style.display = 'none');
+            document.getElementById('battle-result-screen').style.display = 'flex';
+
+            const iconEl = document.getElementById('br-icon');
+            const titleEl = document.getElementById('br-title');
+            const xpEl = document.getElementById('br-xp-pill');
+
+            if(d.is_draw) {
+                iconEl.innerText = '🤝';
+                titleEl.innerText = 'FROST DRAW!';
+                titleEl.style.color = 'var(--primary-bright)';
+                xpEl.innerText = `+${me.xp_reward || 10} BONUS XP`;
+            } else if(String(d.winner_uid) === String(user.id)) {
+                iconEl.innerText = '🏆';
+                titleEl.innerText = 'VICTORY!';
+                titleEl.style.color = 'var(--gold)';
+                xpEl.innerText = `+${me.xp_reward || 25} WINNER XP`;
+                spawnIceSparkles(window.innerWidth / 2, window.innerHeight * 0.35, 28);
+            } else {
+                iconEl.innerText = '❄️';
+                titleEl.innerText = 'DEFEAT';
+                titleEl.style.color = 'var(--danger)';
+                xpEl.innerText = `+${me.xp_reward || 5} BATTLE XP`;
+            }
+
+            document.getElementById('br-my-name').innerText = me.name;
+            document.getElementById('br-my-score').innerText = me.score;
+            document.getElementById('br-my-corr').innerText = me.correct;
+            document.getElementById('br-my-fast').innerText = me.fast_hits;
+
+            document.getElementById('br-opp-name').innerText = opp.name;
+            document.getElementById('br-opp-score').innerText = opp.score;
+            document.getElementById('br-opp-corr').innerText = opp.correct;
+            document.getElementById('br-opp-fast').innerText = opp.fast_hits;
+
+            sync();
+        }
+
+        // ==========================================
+        // 🧊 SOLO QUIZ, ARCHIVES, LEADERBOARD & STATS
+        // ==========================================
         function transitionTo(p, action) {
             let isDoorTransition = (action !== 'back') || (action === 'back' && path.length <= 1);
             
@@ -1016,6 +1685,7 @@
         }
 
         function tab(t, btn) {
+            stopBattlePolling();
             document.querySelectorAll('.screen').forEach(s=>s.style.display='none');
             let targetId = t==='profile' ? 'profile-screen' : (t==='lb' ? 'lb-screen' : 'home-screen');
             if(document.getElementById(targetId)) { document.getElementById(targetId).style.display='flex'; }
@@ -1084,7 +1754,7 @@
         }
 
         function selectTime(btn, time) {
-            document.querySelectorAll('.time-btn').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('#time-picker .time-btn').forEach(b => b.classList.remove('active'));
             btn.classList.add('active'); window.selectedTimer = time;
         }
 
