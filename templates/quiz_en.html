@@ -3,22 +3,26 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-    <title>BSEB Quiz Pro</title>
+    <title>BSEB Quiz Pro — Winter Edition</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
     <style>
         :root { 
-            --bg-home: #0a0a0a; 
-            --bg-quiz: #111111; 
-            --bg-prof: #050505; 
-            --primary: #f97316; /* Saffron Orange */
-            --primary-glow: rgba(249, 115, 22, 0.4);
+            --bg-home: #040b18; 
+            --bg-quiz: #050e1f; 
+            --bg-prof: #030812; 
+            --primary: #38bdf8;         /* Icy Sky Cyan */
+            --primary-bright: #bae6fd;  /* Glacier Highlight */
+            --accent: #818cf8;          /* Arctic Aurora Violet */
+            --primary-glow: rgba(56, 189, 248, 0.45);
             --gold: #fbbf24;
-            --silver: #C0C0C0;
-            --bronze: #CD7F32;
-            --danger: #ef4444;
-            --text: #f0fdf4;
-            --border: 1px solid rgba(249, 115, 22, 0.25);
+            --silver: #e2e8f0;
+            --bronze: #f59e0b;
+            --danger: #fb7185;
+            --success: #34d399;
+            --text: #f0f9ff;
+            --glass-bg: rgba(12, 28, 54, 0.58);
+            --border: 1px solid rgba(125, 211, 252, 0.22);
         }
         * { 
             box-sizing: border-box; 
@@ -38,236 +42,524 @@
             transition: background 0.6s ease;
         }
 
-        /* --- DOOR TRANSITION --- */
+        /* --- 1. ANIMATED NORTHERN LIGHTS (AURORA BOREALIS) --- */
+        .aurora-bg {
+            position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
+            background: radial-gradient(circle at 50% 0%, #0c2448 0%, var(--bg-home) 70%);
+        }
+        .aurora-wave {
+            position: absolute; top: -35%; left: -25%; width: 150%; height: 65%;
+            background: linear-gradient(90deg, rgba(56, 189, 248, 0) 0%, rgba(56, 189, 248, 0.22) 25%, rgba(45, 212, 191, 0.2) 50%, rgba(129, 140, 248, 0.18) 75%, rgba(56, 189, 248, 0) 100%);
+            filter: blur(55px); border-radius: 50%;
+            animation: auroraDrift 14s ease-in-out infinite alternate;
+            will-change: transform;
+        }
+        .aurora-wave.w2 {
+            top: -25%; left: -10%; opacity: 0.7;
+            background: linear-gradient(120deg, rgba(129, 140, 248, 0.18) 0%, rgba(56, 189, 248, 0.24) 50%, rgba(14, 165, 233, 0) 100%);
+            animation: auroraDrift2 18s ease-in-out infinite alternate-reverse;
+        }
+        @keyframes auroraDrift {
+            0% { transform: translate(-6%, 0) rotate(-6deg) scale(1); }
+            100% { transform: translate(8%, 8%) rotate(6deg) scale(1.12); }
+        }
+        @keyframes auroraDrift2 {
+            0% { transform: translate(6%, 4%) rotate(5deg) scale(1.05); }
+            100% { transform: translate(-8%, -4%) rotate(-5deg) scale(0.95); }
+        }
+        body.no-snow .aurora-wave { animation: none; opacity: 0.35; }
+
+        /* --- 2. 3D DEPTH SNOWFALL & SPARKLE CANVAS --- */
+        #snow-canvas {
+            position: fixed; inset: 0; width: 100%; height: 100%;
+            z-index: 2; pointer-events: none;
+        }
+
+        /* --- 3. ABSOLUTE ZERO COMBO VIGNETTE --- */
+        #frost-vignette {
+            position: fixed; inset: 0; z-index: 90; pointer-events: none;
+            opacity: 0; transition: opacity 0.45s ease;
+            box-shadow: inset 0 0 60px rgba(56, 189, 248, 0.65), inset 0 0 120px rgba(186, 230, 253, 0.28);
+            border: 3px solid rgba(186, 230, 253, 0.65);
+        }
+        #frost-vignette.active {
+            opacity: 1;
+            animation: frostPulse 1.4s ease-in-out infinite alternate;
+        }
+        @keyframes frostPulse {
+            from { box-shadow: inset 0 0 45px rgba(56, 189, 248, 0.45), inset 0 0 90px rgba(186, 230, 253, 0.2); }
+            to { box-shadow: inset 0 0 75px rgba(56, 189, 248, 0.8), inset 0 0 140px rgba(186, 230, 253, 0.4); }
+        }
+
+        /* --- 4. ADMIN MAINTENANCE BANNER & FULL MAINTENANCE OVERLAY --- */
+        #admin-maint-pill {
+            display: none; position: fixed; top: 8px; left: 50%; transform: translateX(-50%);
+            z-index: 999; background: rgba(251, 113, 133, 0.22); border: 1px solid var(--danger);
+            color: #ffe4e6; padding: 4px 12px; border-radius: 20px; font-size: 0.68rem;
+            font-family: 'Orbitron'; backdrop-filter: blur(10px); letter-spacing: 0.8px;
+            white-space: nowrap; box-shadow: 0 0 15px rgba(251, 113, 133, 0.35);
+        }
+
+        #maintenance-overlay {
+            display: none; position: fixed; inset: 0; z-index: 10005;
+            background: radial-gradient(circle at 50% 25%, #0c2548 0%, #030917 80%);
+            flex-direction: column; justify-content: center; align-items: center;
+            padding: 30px; text-align: center;
+        }
+        .maint-card {
+            width: 100%; max-width: 360px; background: rgba(12, 28, 54, 0.72);
+            border: 1px solid rgba(125, 211, 252, 0.35); border-radius: 26px;
+            padding: 32px 24px; backdrop-filter: blur(18px);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6), 0 0 40px rgba(56, 189, 248, 0.18);
+        }
+        .maint-icon {
+            font-size: 4rem; display: inline-block; margin-bottom: 12px;
+            filter: drop-shadow(0 0 22px var(--primary));
+            animation: spinSlow 10s linear infinite;
+        }
+        @keyframes spinSlow { 100% { transform: rotate(360deg); } }
+
+        /* --- STREAK TOAST --- */
+        #toast-banner {
+            position: fixed; top: -90px; left: 50%; transform: translateX(-50%);
+            z-index: 10002; width: 90%; max-width: 350px;
+            background: linear-gradient(135deg, rgba(14, 42, 78, 0.96), rgba(8, 22, 46, 0.96));
+            border: 1px solid var(--primary); border-radius: 18px; padding: 13px 18px;
+            box-shadow: 0 12px 35px rgba(0,0,0,0.6), 0 0 25px var(--primary-glow);
+            display: flex; align-items: center; gap: 12px;
+            transition: top 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+            backdrop-filter: blur(14px);
+        }
+        #toast-banner.show { top: 18px; }
+
+        /* --- 5. GLACIER CRACK DOOR TRANSITION --- */
         .door-overlay {
             position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 9999;
             pointer-events: none;
         }
         .door-panel {
-            position: absolute; top: 0; width: 100%; height: 100%; background: #000;
-            transition: transform 0.6s cubic-bezier(0.8, 0, 0.2, 1);
+            position: absolute; top: 0; width: 100%; height: 100%;
+            background: linear-gradient(155deg, #071933 0%, #030b19 65%, #0a2342 100%);
+            transition: transform 0.55s cubic-bezier(0.8, 0, 0.2, 1);
         }
         .door-left {
             left: 0; transform: translateX(-100%);
             clip-path: polygon(0 0, 60% 0, 40% 30%, 70% 40%, 30% 60%, 60% 70%, 40% 100%, 0 100%);
-            border-right: 2px solid var(--primary);
+            border-right: 2px solid var(--primary-bright);
         }
         .door-right {
             right: 0; transform: translateX(100%);
             clip-path: polygon(100% 0, 60% 0, 40% 30%, 70% 40%, 30% 60%, 60% 70%, 40% 100%, 100% 100%);
-            border-left: 2px solid var(--primary);
+            border-left: 2px solid var(--primary-bright);
         }
-        
         .door-closed .door-left, .door-closed .door-right { transform: translateX(0); }
         .door-closed { pointer-events: all; }
         .door-closed::after {
             content: ''; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-            width: 4px; height: 100%; background: var(--primary);
-            box-shadow: 0 0 40px var(--primary); opacity: 1;
-            animation: crackFlash 0.5s infinite alternate; z-index: 10000;
+            width: 4px; height: 100%; background: var(--primary-bright);
+            box-shadow: 0 0 25px var(--primary), 0 0 60px var(--primary-bright); opacity: 1;
+            animation: crackFlash 0.45s infinite alternate; z-index: 10000;
         }
-        @keyframes crackFlash { from { opacity: 0.4; height: 0%; } to { opacity: 1; height: 100%; } }
+        @keyframes crackFlash { from { opacity: 0.45; height: 15%; } to { opacity: 1; height: 100%; } }
 
         /* --- CONFIG LOCK PICKER UI --- */
         .lock-picker {
             height: 150px; overflow-y: auto; scroll-snap-type: y mandatory;
-            position: relative; text-align: center; border-radius: 12px;
-            background: rgba(0,0,0,0.4); border: 1px solid #333; margin-top: 10px;
+            position: relative; text-align: center; border-radius: 14px;
+            background: rgba(4, 12, 26, 0.65); border: 1px solid rgba(125, 211, 252, 0.2); margin-top: 10px;
             scrollbar-width: none; 
         }
         .lock-picker::-webkit-scrollbar { display: none; }
-        
         .picker-item {
             height: 50px; display: flex; justify-content: center; align-items: center;
-            font-size: 2rem; font-weight: 900; font-family: 'Orbitron'; color: #555;
+            font-size: 2rem; font-weight: 900; font-family: 'Orbitron'; color: #475569;
             scroll-snap-align: center; transition: 0.2s;
         }
         .picker-item.active { 
-            color: var(--primary); text-shadow: 0 0 15px var(--primary-glow); transform: scale(1.1); 
+            color: var(--primary-bright); text-shadow: 0 0 18px var(--primary-glow); transform: scale(1.12); 
         }
-        
         .picker-center-line {
             position: absolute; top: 50%; left: 0; right: 0; height: 50px;
             transform: translateY(-50%); border-top: 2px solid var(--primary);
             border-bottom: 2px solid var(--primary); pointer-events: none;
-            background: rgba(249, 115, 22, 0.05); z-index: 1;
+            background: rgba(56, 189, 248, 0.08); z-index: 1;
         }
-        
         .time-btn-row { display: flex; gap: 10px; margin-top: 15px; }
         .time-btn {
-            flex: 1; padding: 12px 0; background: rgba(255,255,255,0.05); border: 1px solid #444;
-            border-radius: 10px; color: #aaa; font-family: 'Orbitron'; font-weight: bold;
+            flex: 1; padding: 12px 0; background: rgba(12, 28, 54, 0.55); border: 1px solid rgba(125, 211, 252, 0.2);
+            border-radius: 12px; color: #94a3b8; font-family: 'Orbitron'; font-weight: bold;
             cursor: pointer; transition: 0.2s; text-align: center;
         }
         .time-btn.active { 
-            background: var(--primary); color: #000; border-color: var(--primary); 
-            box-shadow: 0 0 15px var(--primary-glow); 
+            background: linear-gradient(135deg, var(--primary), #0284c7); color: #020617; border-color: var(--primary-bright); 
+            box-shadow: 0 0 18px var(--primary-glow); 
         }
 
-        .screen { display: none; flex-direction: column; height: 100%; padding: 20px; padding-bottom: 90px; overflow-y: auto; z-index: 5; position: relative; }
+        .screen { display: none; flex-direction: column; height: 100%; padding: 20px; padding-bottom: 100px; overflow-y: auto; z-index: 5; position: relative; }
         
-        /* --- PROGRESS CARD (Vibrant Profile) --- */
+        /* --- 6. LIQUID GLACIER WAVE CARD & ROTATING RING --- */
         .water-card {
-            width: 100%; height: 160px; position: relative; overflow: hidden;
-            background: #1a0b02; border: 1px solid rgba(249, 115, 22, 0.4); 
-            border-radius: 24px; display: flex; align-items: center; padding: 20px; margin-bottom: 25px;
-            box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.8), 0 5px 20px rgba(0,0,0,0.5);
+            width: 100%; min-height: 162px; position: relative; overflow: hidden;
+            background: rgba(8, 22, 44, 0.75); border: 1px solid rgba(125, 211, 252, 0.35); 
+            border-radius: 26px; display: flex; align-items: center; padding: 20px; margin-bottom: 24px;
+            backdrop-filter: blur(14px);
+            box-shadow: inset 0 0 35px rgba(4, 12, 28, 0.85), 0 12px 30px rgba(0,0,0,0.45), 0 0 22px rgba(56, 189, 248, 0.14);
         }
-
         #water-fill {
             position: absolute; bottom: 0; left: 0; width: 100%; height: 0%; 
-            background: linear-gradient(180deg, var(--primary) 0%, #7c2d12 100%);
-            z-index: 1; transition: height 1s cubic-bezier(0.4, 0, 0.2, 1); opacity: 0.8;
+            background: linear-gradient(180deg, rgba(56, 189, 248, 0.55) 0%, rgba(14, 116, 144, 0.72) 100%);
+            z-index: 1; transition: height 1.1s cubic-bezier(0.4, 0, 0.2, 1);
         }
+        .glacier-wave {
+            position: absolute; top: -14px; left: 0; width: 200%; height: 20px;
+            background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 120' preserveAspectRatio='none'%3E%3Cpath d='M0,60 C150,110 350,10 600,60 C850,110 1050,10 1200,60 L1200,120 L0,120 Z' fill='%2338bdf8' fill-opacity='0.55'/%3E%3C/svg%3E") repeat-x;
+            background-size: 50% 100%;
+            animation: waveFlow 5s linear infinite;
+        }
+        .glacier-wave.w2 {
+            top: -10px; opacity: 0.45;
+            animation: waveFlow 7.5s linear infinite reverse;
+        }
+        @keyframes waveFlow { 0% { transform: translateX(0); } 100% { transform: translateX(-50%); } }
 
         .water-card::before {
-            content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 100%;
-            background: linear-gradient(135deg, rgba(255,255,255,0.08) 0%, transparent 50%);
-            z-index: 5; pointer-events: none;
+            content: ''; position: absolute; inset: 0;
+            background: linear-gradient(135deg, rgba(255,255,255,0.12) 0%, transparent 45%);
+            z-index: 4; pointer-events: none;
         }
 
-        .id-pic { width: 70px; height: 70px; border-radius: 50%; border: 3px solid var(--primary); object-fit: cover; margin-right: 15px; background: #000; z-index: 2; box-shadow: 0 0 15px var(--primary-glow); }
+        .avatar-ring-wrap {
+            position: relative; width: 76px; height: 76px; flex-shrink: 0; z-index: 6;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .avatar-ring-wrap::before {
+            content: ''; position: absolute; inset: -3px; border-radius: 50%;
+            background: conic-gradient(from 0deg, var(--primary), var(--primary-bright), var(--accent), var(--primary));
+            animation: spinSlow 4s linear infinite;
+            box-shadow: 0 0 18px var(--primary-glow);
+        }
+        .id-pic {
+            position: relative; width: 68px; height: 68px; border-radius: 50%;
+            object-fit: cover; background: #040b18; border: 2px solid #040b18; z-index: 2;
+        }
 
+        .streak-pill {
+            display: inline-flex; align-items: center; gap: 4px;
+            background: linear-gradient(135deg, rgba(251, 191, 36, 0.2), rgba(249, 115, 22, 0.25));
+            border: 1px solid rgba(251, 191, 36, 0.55); color: #fde68a;
+            padding: 3px 9px; border-radius: 20px; font-size: 0.7rem; font-weight: 700;
+            font-family: 'Orbitron'; box-shadow: 0 0 12px rgba(251, 191, 36, 0.25);
+        }
+
+        /* --- CLASS 12 GLACIER CARD WITH SHIMMER --- */
         .class-btn {
-            width: 100%; padding: 30px; background: linear-gradient(160deg, #1c0f05, #0a0502);
-            border: 1px solid var(--primary); border-radius: 24px; text-align: center;
-            box-shadow: 0 0 25px rgba(249, 115, 22, 0.1); cursor: pointer; 
-            position: relative; overflow: hidden; transition: 0.3s;
+            width: 100%; padding: 32px 24px;
+            background: linear-gradient(155deg, rgba(16, 42, 78, 0.85), rgba(6, 18, 38, 0.92));
+            border: 1px solid rgba(125, 211, 252, 0.45); border-radius: 26px; text-align: center;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), 0 0 28px rgba(56, 189, 248, 0.16);
+            cursor: pointer; position: relative; overflow: hidden; transition: transform 0.25s, box-shadow 0.25s;
+            backdrop-filter: blur(12px);
         }
         .class-btn:active { transform: scale(0.97); }
         .class-btn::before {
-            content: ''; position: absolute; top: -50%; left: -50%; width: 200%; height: 200%;
-            background: radial-gradient(circle, rgba(249, 115, 22, 0.15), transparent 60%);
-            animation: spin 8s linear infinite; pointer-events: none;
+            content: ''; position: absolute; top: 0; left: -120%; width: 60%; height: 100%;
+            background: linear-gradient(120deg, transparent, rgba(186, 230, 253, 0.26), transparent);
+            transform: skewX(-25deg); animation: iceShimmer 4.2s infinite;
+            pointer-events: none;
         }
-        @keyframes spin { 100% { transform: rotate(360deg); } }
+        @keyframes iceShimmer { 0% { left: -120%; } 45%, 100% { left: 160%; } }
         
-        .class-text { font-family: 'Orbitron'; font-size: 2rem; font-weight: 900; color: var(--primary); letter-spacing: 4px; text-shadow: 0 0 10px var(--primary-glow); position: relative; z-index: 2; }
+        .class-text {
+            font-family: 'Orbitron'; font-size: 2rem; font-weight: 900; color: var(--primary-bright);
+            letter-spacing: 4px; text-shadow: 0 0 18px var(--primary-glow); position: relative; z-index: 2;
+        }
 
-        /* --- QUIZ UI --- */
-        .q-container { background: #141414; border: 1px solid #333; border-radius: 18px; padding: 25px; margin-bottom: 25px; position: relative; overflow: hidden; box-shadow: 0 0 30px rgba(0,0,0,0.8); flex-shrink: 0; }
-        .q-container::after { content: ''; position: absolute; top: -50%; left: 0%; width: 100%; height: 200%; background: radial-gradient(circle, rgba(249, 115, 22, 0.08) 0%, transparent 70%); animation: pulseLight 5s infinite ease-in-out; pointer-events: none; }
-        @keyframes pulseLight { 0%, 100% { opacity: 0.2; transform: scale(1); } 50% { opacity: 0.5; transform: scale(1.1); } }
+        /* --- QUIZ UI + DYNAMIC ICE TIMER BAR --- */
+        .ice-timer-track {
+            width: 100%; height: 6px; background: rgba(125, 211, 252, 0.14);
+            border-radius: 10px; overflow: hidden; margin-bottom: 14px;
+            border: 1px solid rgba(125, 211, 252, 0.18); flex-shrink: 0;
+        }
+        #ice-timer-bar {
+            width: 100%; height: 100%;
+            background: linear-gradient(90deg, #0284c7, var(--primary), var(--primary-bright));
+            box-shadow: 0 0 12px var(--primary); transition: width 0.9s linear, background 0.3s;
+        }
+        #ice-timer-bar.danger {
+            background: linear-gradient(90deg, #e11d48, var(--danger));
+            box-shadow: 0 0 15px var(--danger);
+        }
 
-        .opt-btn { width: 100%; padding: 18px; margin-bottom: 12px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; color: #ddd; font-size: 1rem; transition: 0.2s; display: flex; align-items: center; flex-shrink: 0; }
-        .opt-btn:active { background: rgba(249, 115, 22, 0.05); }
+        .q-container {
+            background: var(--glass-bg); border: 1px solid rgba(125, 211, 252, 0.28);
+            border-radius: 20px; padding: 22px; padding-top: 38px; margin-bottom: 20px;
+            position: relative; overflow: hidden; backdrop-filter: blur(14px);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.08);
+            flex-shrink: 0;
+        }
+        .q-slide-in { animation: qSlide 0.3s cubic-bezier(0.22, 1, 0.36, 1); }
+        @keyframes qSlide { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
 
-        .float-score { position: fixed; font-family: 'Orbitron', sans-serif; font-weight: 900; font-size: 1.8rem; pointer-events: none; z-index: 10000; animation: floatUp 0.8s ease-out forwards; text-shadow: 0 0 10px rgba(0,0,0,0.8); }
-        @keyframes floatUp { 0% { opacity: 1; transform: translate(-50%, -50%) scale(0.5); } 50% { transform: translate(-50%, -100%) scale(1.2); } 100% { opacity: 0; transform: translate(-50%, -200%) scale(1); } }
+        .report-btn {
+            position: absolute; top: 10px; right: 12px; z-index: 4;
+            background: rgba(251, 113, 133, 0.12); border: 1px solid rgba(251, 113, 133, 0.35);
+            color: #fda4af; border-radius: 10px; padding: 4px 10px; font-size: 0.72rem;
+            font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 4px;
+            transition: 0.2s;
+        }
+        .report-btn:active { background: var(--danger); color: #000; transform: scale(0.95); }
 
-        .check-circle { width: 22px; height: 22px; border: 2px solid #555; border-radius: 6px; margin-right: 15px; display: none; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: bold; }
+        .opt-btn {
+            width: 100%; padding: 17px 18px; margin-bottom: 11px;
+            background: rgba(12, 28, 54, 0.5); border: 1px solid rgba(125, 211, 252, 0.16);
+            border-radius: 15px; color: #e0f2fe; font-size: 0.98rem; transition: 0.2s;
+            display: flex; align-items: center; flex-shrink: 0; backdrop-filter: blur(10px);
+        }
+        .opt-btn:active { background: rgba(56, 189, 248, 0.14); transform: scale(0.99); }
+
+        .float-score { position: fixed; font-family: 'Orbitron', sans-serif; font-weight: 900; font-size: 1.55rem; pointer-events: none; z-index: 10000; animation: floatUp 0.9s ease-out forwards; text-shadow: 0 0 16px rgba(56, 189, 248, 0.8); white-space: nowrap; }
+        @keyframes floatUp { 0% { opacity: 1; transform: translate(-50%, -50%) scale(0.6); } 45% { transform: translate(-50%, -115%) scale(1.15); } 100% { opacity: 0; transform: translate(-50%, -210%) scale(1); } }
+
+        .check-circle { width: 22px; height: 22px; border: 2px solid #475569; border-radius: 7px; margin-right: 15px; display: none; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: bold; }
         .show-check .check-circle { display: flex; }
-        .selected-opt { border-color: var(--primary); background: rgba(249, 115, 22, 0.1); }
-        .selected-opt .check-circle { background: var(--primary); border-color: var(--primary); color: black; }
+        .selected-opt { border-color: var(--primary); background: rgba(56, 189, 248, 0.16); box-shadow: 0 0 15px rgba(56, 189, 248, 0.15); }
+        .selected-opt .check-circle { background: var(--primary); border-color: var(--primary); color: #020617; }
 
-        .correct { background: rgba(34, 197, 94, 0.2) !important; border-color: #22c55e !important; color: #22c55e; box-shadow: 0 0 15px rgba(34, 197, 94, 0.2); }
-        .wrong { background: rgba(239, 68, 68, 0.2) !important; border-color: var(--danger) !important; color: var(--danger); }
+        .correct { background: rgba(52, 211, 153, 0.2) !important; border-color: var(--success) !important; color: #6ee7b7; box-shadow: 0 0 18px rgba(52, 211, 153, 0.25); }
+        .wrong { background: rgba(251, 113, 133, 0.2) !important; border-color: var(--danger) !important; color: #fda4af; }
 
-        .stop-btn { width: 100%; padding: 16px; margin-top: 25px; background: rgba(239, 68, 68, 0.08); border: 1px solid var(--danger); color: var(--danger); border-radius: 12px; font-weight: bold; font-family: 'Orbitron'; letter-spacing: 1px; display: flex; justify-content: center; align-items: center; cursor: pointer; transition: 0.2s; }
-        .stop-btn:active { background: var(--danger); color: black; }
+        .stop-btn { width: 100%; padding: 15px; margin-top: 20px; background: rgba(251, 113, 133, 0.1); border: 1px solid rgba(251, 113, 133, 0.55); color: var(--danger); border-radius: 14px; font-weight: bold; font-family: 'Orbitron'; letter-spacing: 1px; display: flex; justify-content: center; align-items: center; cursor: pointer; transition: 0.2s; }
+        .stop-btn:active { background: var(--danger); color: #020617; }
 
-        /* --- LEADERBOARD & DOCK --- */
-        .rank-card { display: flex; justify-content: space-between; padding: 15px; margin-bottom: 8px; background: rgba(255,255,255,0.03); border-radius: 12px; font-size: 0.9rem; }
-        .podium-box { display: flex; justify-content: center; align-items: flex-end; margin-bottom: 40px; margin-top: 20px; gap: 15px; }
-        .podium-item { text-align: center; position: relative; display: flex; flex-direction: column; align-items: center; }
-        .p-avatar-box { position: relative; padding: 4px; border-radius: 50%; background: linear-gradient(180deg, rgba(255,255,255,0.1), rgba(0,0,0,0)); box-shadow: 0 10px 30px rgba(0,0,0,0.5); transition: transform 0.3s; }
-        .p-img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; border: 3px solid #1a1a1a; background: #000; }
-        .rank-1-box .p-avatar-box { width: 100px; height: 100px; background: linear-gradient(45deg, #FFD700, #FDB931, #FFD700); box-shadow: 0 0 25px rgba(255, 215, 0, 0.6); z-index: 10; }
-        .rank-1-box { transform: translateY(-20px); } 
-        .crown { position: absolute; top: -25px; left: 50%; transform: translateX(-50%); font-size: 2rem; filter: drop-shadow(0 0 10px gold); animation: floatCrown 2s infinite ease-in-out; }
-        .rank-2-box .p-avatar-box { width: 80px; height: 80px; background: linear-gradient(45deg, #C0C0C0, #E0E0E0, #C0C0C0); }
-        .rank-3-box .p-avatar-box { width: 80px; height: 80px; background: linear-gradient(45deg, #CD7F32, #B87333, #CD7F32); }
-        .p-name { font-size: 0.8rem; font-weight: bold; margin-top: 10px; color: #fff; width: 80px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .p-score { font-family: 'Orbitron'; font-size: 0.9rem; color: var(--primary); background: rgba(249, 115, 22, 0.1); padding: 2px 8px; border-radius: 10px; margin-top: 4px; }
-        .p-badge { position: absolute; bottom: -10px; width: 24px; height: 24px; border-radius: 50%; background: #111; border: 2px solid #333; color: white; font-size: 0.7rem; font-weight: bold; display: flex; justify-content: center; align-items: center; }
-        .rank-1-box .p-badge { background: #FFD700; color: black; border-color: #FFD700; }
-        .rank-2-box .p-badge { background: #C0C0C0; color: black; border-color: #C0C0C0; }
-        .rank-3-box .p-badge { background: #CD7F32; color: black; border-color: #CD7F32; }
-        @keyframes floatCrown { 0%, 100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, -5px); } }
+        /* --- 7. FROZEN THRONE PODIUM & SPOTLIGHT DOCK --- */
+        .rank-card {
+            display: flex; justify-content: space-between; align-items: center; padding: 14px 16px;
+            margin-bottom: 9px; background: var(--glass-bg); border: var(--border);
+            border-radius: 14px; font-size: 0.9rem; backdrop-filter: blur(10px);
+        }
+        .podium-box { display: flex; justify-content: center; align-items: flex-end; margin-bottom: 28px; margin-top: 26px; gap: 12px; }
+        .podium-item { text-align: center; position: relative; display: flex; flex-direction: column; align-items: center; flex: 1; max-width: 112px; }
+        .p-pedestal {
+            width: 100%; margin-top: 8px; padding: 10px 6px; border-radius: 16px 16px 8px 8px;
+            background: linear-gradient(180deg, rgba(56, 189, 248, 0.22), rgba(12, 28, 54, 0.55));
+            border: 1px solid rgba(125, 211, 252, 0.35); backdrop-filter: blur(10px);
+        }
+        .rank-1-box .p-pedestal { min-height: 76px; border-color: rgba(251, 191, 36, 0.6); background: linear-gradient(180deg, rgba(251, 191, 36, 0.22), rgba(12, 28, 54, 0.65)); box-shadow: 0 0 25px rgba(251, 191, 36, 0.2); }
+        .rank-2-box .p-pedestal { min-height: 58px; }
+        .rank-3-box .p-pedestal { min-height: 48px; }
 
-        .dock-container { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); width: 85%; max-width: 350px; height: 70px; background: rgba(10, 10, 10, 0.95); backdrop-filter: blur(20px); border: 1px solid rgba(255,255,255,0.1); border-radius: 40px; display: flex; justify-content: space-around; align-items: center; box-shadow: 0 10px 40px rgba(0,0,0,0.8); z-index: 100; }
-        .dock-item { font-size: 1.6rem; color: #444; transition: 0.3s; width: 55px; height: 55px; display: flex; justify-content: center; align-items: center; border-radius: 50%; }
-        .active-dock { color: var(--primary); transform: translateY(-10px); text-shadow: 0 0 20px var(--primary-glow); background: rgba(249, 115, 22, 0.05); border: 1px solid rgba(249, 115, 22, 0.1); }
+        .p-avatar-box { position: relative; padding: 4px; border-radius: 50%; box-shadow: 0 10px 25px rgba(0,0,0,0.5); }
+        .p-img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; border: 3px solid #040b18; background: #040b18; }
+        .rank-1-box .p-avatar-box { width: 88px; height: 88px; background: linear-gradient(45deg, #fde047, #f59e0b, #38bdf8); box-shadow: 0 0 28px rgba(251, 191, 36, 0.55); z-index: 10; }
+        .crown { position: absolute; top: -26px; left: 50%; transform: translateX(-50%); font-size: 1.9rem; filter: drop-shadow(0 0 12px gold); animation: floatCrown 2s infinite ease-in-out; }
+        .rank-2-box .p-avatar-box { width: 70px; height: 70px; background: linear-gradient(45deg, #f8fafc, #94a3b8); }
+        .rank-3-box .p-avatar-box { width: 70px; height: 70px; background: linear-gradient(45deg, #f59e0b, #b45309); }
+        .p-name { font-size: 0.78rem; font-weight: 700; color: #fff; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .p-score { font-family: 'Orbitron'; font-size: 0.85rem; color: var(--primary-bright); background: rgba(56, 189, 248, 0.14); padding: 2px 8px; border-radius: 10px; margin-top: 4px; display: inline-block; }
+        .p-badge { position: absolute; bottom: -8px; left: 50%; transform: translateX(-50%); width: 22px; height: 22px; border-radius: 50%; font-size: 0.7rem; font-weight: bold; display: flex; justify-content: center; align-items: center; }
+        .rank-1-box .p-badge { background: #fbbf24; color: #020617; }
+        .rank-2-box .p-badge { background: #e2e8f0; color: #020617; }
+        .rank-3-box .p-badge { background: #f59e0b; color: #020617; }
+        @keyframes floatCrown { 0%, 100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, -6px); } }
 
-        .glass-box { background: rgba(255,255,255,0.03); border: var(--border); border-radius: 16px; padding: 18px; margin-bottom: 15px; }
-        .lb-tab { flex: 1; text-align: center; padding: 10px; cursor: pointer; color: #666; font-size: 0.8rem; transition: 0.3s; border-radius: 20px; font-weight: 600; }
-        .lb-tab.active { background: var(--primary); color: #000; box-shadow: 0 0 10px var(--primary-glow); }
-        
-        .switch { position: relative; display: inline-block; width: 44px; height: 24px; }
+        /* --- FLOATING FROSTED DOCK --- */
+        .dock-container {
+            position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+            width: 86%; max-width: 340px; height: 68px;
+            background: rgba(8, 20, 42, 0.82); backdrop-filter: blur(22px);
+            border: 1px solid rgba(125, 211, 252, 0.28); border-radius: 38px;
+            display: flex; justify-content: space-around; align-items: center;
+            box-shadow: 0 12px 40px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,255,255,0.12);
+            z-index: 100;
+        }
+        .dock-item {
+            font-size: 1.55rem; color: #64748b; transition: 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+            width: 54px; height: 54px; display: flex; justify-content: center; align-items: center;
+            border-radius: 50%; position: relative; cursor: pointer;
+        }
+        .active-dock {
+            color: var(--primary-bright); transform: translateY(-9px);
+            text-shadow: 0 0 18px var(--primary);
+            background: radial-gradient(circle, rgba(56, 189, 248, 0.28) 0%, rgba(12, 28, 54, 0.6) 100%);
+            border: 1px solid rgba(125, 211, 252, 0.45);
+            box-shadow: 0 8px 22px rgba(56, 189, 248, 0.35);
+        }
+
+        .glass-box {
+            background: var(--glass-bg); border: var(--border); border-radius: 18px;
+            padding: 18px; margin-bottom: 14px; backdrop-filter: blur(12px);
+            box-shadow: inset 0 1px 0 rgba(255,255,255,0.06);
+        }
+        .lb-tab { flex: 1; text-align: center; padding: 10px; cursor: pointer; color: #94a3b8; font-size: 0.8rem; transition: 0.3s; border-radius: 20px; font-weight: 600; }
+        .lb-tab.active { background: linear-gradient(135deg, var(--primary), #0284c7); color: #020617; box-shadow: 0 0 14px var(--primary-glow); }
+
+        /* --- PROFILE STATS GRID --- */
+        .stats-grid {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px;
+        }
+        .stat-tile {
+            background: var(--glass-bg); border: var(--border); border-radius: 16px;
+            padding: 15px 12px; text-align: center; backdrop-filter: blur(12px);
+        }
+        .stat-val { font-family: 'Orbitron'; font-size: 1.45rem; font-weight: 800; color: var(--primary-bright); }
+        .stat-lbl { font-size: 0.72rem; color: #94a3b8; margin-top: 4px; letter-spacing: 0.5px; }
+
+        /* --- REPORT MODAL --- */
+        #report-modal {
+            display: none; position: fixed; inset: 0; z-index: 10003;
+            background: rgba(2, 8, 20, 0.8); backdrop-filter: blur(8px);
+            justify-content: center; align-items: center; padding: 20px;
+        }
+        .modal-box {
+            width: 100%; max-width: 350px; background: #09172e;
+            border: 1px solid rgba(125, 211, 252, 0.35); border-radius: 22px;
+            padding: 22px; box-shadow: 0 18px 50px rgba(0,0,0,0.75);
+        }
+        .reason-btn {
+            width: 100%; padding: 13px; margin-bottom: 9px; border-radius: 12px;
+            background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(125, 211, 252, 0.22);
+            color: #e0f2fe; font-weight: 600; font-size: 0.9rem; cursor: pointer; text-align: left;
+            transition: 0.2s;
+        }
+        .reason-btn:active { background: var(--primary); color: #020617; }
+
+        .switch { position: relative; display: inline-block; width: 46px; height: 25px; }
         .switch input { opacity: 0; width: 0; height: 0; }
-        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #222; transition: .4s; border-radius: 24px; border: 1px solid #444; }
-        .slider:before { position: absolute; content: ""; height: 16px; width: 16px; left: 3px; bottom: 3px; background-color: #888; transition: .4s; border-radius: 50%; }
-        input:checked + .slider { background-color: rgba(249, 115, 22, 0.2); border-color: var(--primary); }
-        input:checked + .slider:before { transform: translateX(20px); background-color: var(--primary); }
-
-        input[type="text"] { width: 100%; background: #0a0a0a; border: 1px solid #333; color: white; padding: 15px; border-radius: 12px; margin: 10px 0; font-family: 'Orbitron'; outline: none; font-size: 1.1rem; }
-        input[type="text"]:focus { border-color: var(--primary); }
+        .slider { position: absolute; cursor: pointer; inset: 0; background-color: #0f172a; transition: .35s; border-radius: 24px; border: 1px solid #334155; }
+        .slider:before { position: absolute; content: ""; height: 17px; width: 17px; left: 3px; bottom: 3px; background-color: #94a3b8; transition: .35s; border-radius: 50%; }
+        input:checked + .slider { background-color: rgba(56, 189, 248, 0.22); border-color: var(--primary); }
+        input:checked + .slider:before { transform: translateX(21px); background-color: var(--primary-bright); box-shadow: 0 0 10px var(--primary); }
 
         #folder-screen { overflow: hidden !important; }
         #folder-list { flex: 1; overflow-y: auto; width: 100%; min-height: 0; margin-bottom: 15px; padding-right: 5px; }
         #folder-list::-webkit-scrollbar { width: 5px; }
         #folder-list::-webkit-scrollbar-thumb { background: var(--primary); border-radius: 10px; }
 
-        .combo-glow { box-shadow: inset 0 0 60px rgba(249, 115, 22, 0.4), 0 0 30px rgba(249, 115, 22, 0.6) !important; border: 2px solid var(--primary) !important; animation: shake 0.5s ease-in-out; }
+        .combo-glow { box-shadow: inset 0 0 40px rgba(56, 189, 248, 0.35), 0 0 28px rgba(56, 189, 248, 0.55) !important; border: 2px solid var(--primary-bright) !important; animation: shake 0.45s ease-in-out; }
         @keyframes shake { 0%, 100% {transform: translateX(0);} 25% {transform: translateX(-5px);} 75% {transform: translateX(5px);} }
 
-        .q-palette { display: flex; gap: 10px; overflow-x: auto; padding: 10px 5px; margin-bottom: 15px; scrollbar-width: none; scroll-behavior: smooth; }
+        .q-palette { display: flex; gap: 9px; overflow-x: auto; padding: 6px 4px 12px; margin-bottom: 8px; scrollbar-width: none; scroll-behavior: smooth; flex-shrink: 0; }
         .q-palette::-webkit-scrollbar { display: none; }
-        .pal-btn { flex-shrink: 0; width: 45px; height: 45px; border-radius: 12px; background: rgba(255,255,255,0.05); border: 1px solid #444; color: #aaa; display: flex; align-items: center; justify-content: center; font-family: 'Orbitron'; font-weight: bold; font-size: 1.1rem; cursor: pointer; transition: 0.3s; }
-        .pal-btn.active { background: var(--primary); color: #000; border-color: var(--primary); transform: scale(1.15); box-shadow: 0 0 15px var(--primary-glow); }
-        .pal-btn.solved { background: rgba(34, 197, 94, 0.2); border-color: #22c55e; color: #22c55e; }
-        .pal-btn.wrong { background: rgba(239, 68, 68, 0.2); border-color: var(--danger); color: var(--danger); }
-        .pal-btn.skipped { background: rgba(255, 215, 0, 0.2); border-color: var(--gold); color: var(--gold); }
+        .pal-btn { flex-shrink: 0; width: 42px; height: 42px; border-radius: 12px; background: rgba(12, 28, 54, 0.6); border: 1px solid rgba(125, 211, 252, 0.2); color: #94a3b8; display: flex; align-items: center; justify-content: center; font-family: 'Orbitron'; font-weight: bold; font-size: 0.95rem; cursor: pointer; transition: 0.25s; }
+        .pal-btn.active { background: linear-gradient(135deg, var(--primary), #0284c7); color: #020617; border-color: var(--primary-bright); transform: scale(1.12); box-shadow: 0 0 15px var(--primary-glow); }
+        .pal-btn.solved { background: rgba(52, 211, 153, 0.2); border-color: var(--success); color: var(--success); }
+        .pal-btn.wrong { background: rgba(251, 113, 133, 0.2); border-color: var(--danger); color: var(--danger); }
+        .pal-btn.skipped { background: rgba(251, 191, 36, 0.2); border-color: var(--gold); color: var(--gold); }
+
+        .btn-primary-ice {
+            width: 100%; padding: 17px; background: linear-gradient(135deg, var(--primary-bright), var(--primary), #0284c7);
+            border: none; border-radius: 15px; color: #020617; font-weight: 800; font-family: 'Orbitron';
+            box-shadow: 0 8px 25px var(--primary-glow); cursor: pointer; transition: 0.2s; letter-spacing: 1px;
+        }
+        .btn-primary-ice:active { transform: scale(0.98); }
     </style>
 </head>
 <body id="body">
 
+    <!-- Northern Lights & Snowfall Layers -->
+    <div class="aurora-bg">
+        <div class="aurora-wave"></div>
+        <div class="aurora-wave w2"></div>
+    </div>
+    <canvas id="snow-canvas"></canvas>
+    <div id="frost-vignette"></div>
+
+    <!-- Admin Maintenance Bypass Indicator -->
+    <div id="admin-maint-pill">⚠️ MAINTENANCE ON (ADMIN BYPASS)</div>
+
+    <!-- Floating Toast (Streak / Report Confirmation) -->
+    <div id="toast-banner">
+        <span id="toast-icon" style="font-size:1.6rem;">🔥</span>
+        <div>
+            <div id="toast-title" style="font-family:'Orbitron'; font-size:0.82rem; color:var(--primary-bright); font-weight:700;">DAILY STREAK!</div>
+            <div id="toast-sub" style="font-size:0.78rem; color:#cbd5e1;">+10 Bonus XP added</div>
+        </div>
+    </div>
+
+    <!-- Full-Screen Winter Maintenance Overlay -->
+    <div id="maintenance-overlay">
+        <div class="maint-card">
+            <div class="maint-icon">❄️</div>
+            <h2 style="font-family:'Orbitron'; color:var(--primary-bright); margin:6px 0 12px; letter-spacing:2px; font-size:1.35rem;">FROZEN FOR UPGRADE</h2>
+            <p id="maint-reason-txt" style="color:#cbd5e1; font-size:0.9rem; line-height:1.6; margin-bottom:24px;">
+                BSEB Quiz Pro is currently under maintenance. We'll be back online very soon!
+            </p>
+            <button class="btn-primary-ice" onclick="checkMaintenanceStatus(true)">🔄 CHECK STATUS</button>
+        </div>
+    </div>
+
+    <!-- Report Wrong Question Modal -->
+    <div id="report-modal">
+        <div class="modal-box">
+            <h3 style="font-family:'Orbitron'; color:var(--danger); margin:0 0 6px; font-size:1.05rem;">🚩 REPORT QUESTION</h3>
+            <div style="font-size:0.78rem; color:#94a3b8; margin-bottom:16px;">Select the issue to notify Admin instantly:</div>
+            <button class="reason-btn" onclick="submitReport('Wrong Correct Answer')">❌ Wrong Answer Marked</button>
+            <button class="reason-btn" onclick="submitReport('Spelling / Typo Error')">✏️ Spelling / Typo Error</button>
+            <button class="reason-btn" onclick="submitReport('Wrong or Missing Options')">📋 Wrong / Missing Options</button>
+            <button class="reason-btn" onclick="submitReport('Out of Syllabus / Other')">⚠️ Out of Syllabus / Other</button>
+            <button onclick="closeReportModal()" style="width:100%; padding:12px; margin-top:6px; background:transparent; border:1px solid #334155; color:#94a3b8; border-radius:12px; font-family:'Orbitron'; font-size:0.8rem;">CANCEL</button>
+        </div>
+    </div>
+
+    <!-- Glacier Door Transition -->
     <div id="door-overlay" class="door-overlay">
         <div class="door-panel door-left"></div>
         <div class="door-panel door-right"></div>
     </div>
 
+    <!-- HOME SCREEN -->
     <div id="home-screen" class="screen" style="display:flex;">
-        <h2 style="text-align:center; font-family:'Orbitron'; color:var(--primary); letter-spacing:2px; text-shadow:0 0 20px var(--primary-glow);">BSEB PRO</h2>
+        <h2 style="text-align:center; font-family:'Orbitron'; color:var(--primary-bright); letter-spacing:3px; text-shadow:0 0 22px var(--primary-glow); margin-top:10px; margin-bottom:18px;">❄️ BSEB PRO ❄️</h2>
         
         <div class="water-card">
-            <div id="water-fill"></div>
-            <img id="u-pic" class="id-pic" src="https://cdn-icons-png.flaticon.com/512/3135/3135715.png">
-            <div style="flex:1; z-index:10; padding-left:15px;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="background:var(--primary); color:black; padding:3px 10px; border-radius:6px; font-size:0.7rem; font-weight:800; font-family:'Orbitron';" id="u-grade">GRADE 1</span>
-                    <span id="xp-nums" style="color:#fff; font-size: 0.8rem; font-weight:bold;">0/100</span>
+            <div id="water-fill">
+                <div class="glacier-wave"></div>
+                <div class="glacier-wave w2"></div>
+            </div>
+            <div class="avatar-ring-wrap">
+                <img id="u-pic" class="id-pic" src="https://cdn-icons-png.flaticon.com/512/3135/3135715.png">
+            </div>
+            <div style="flex:1; z-index:10; padding-left:16px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
+                    <span style="background:linear-gradient(135deg, var(--primary-bright), var(--primary)); color:#020617; padding:3px 10px; border-radius:8px; font-size:0.68rem; font-weight:800; font-family:'Orbitron';" id="u-grade">GRADE 1</span>
+                    <span class="streak-pill" id="u-streak-badge">🔥 1d</span>
                 </div>
-                <div id="u-name" style="font-size:1.4rem; font-weight:700; margin:4px 0; color:white;">Loading...</div>
-                <div style="width:100%; height:8px; background:rgba(0,0,0,0.5); border-radius:10px; overflow:hidden; border:1px solid rgba(249, 115, 22, 0.3); margin-top:8px;">
-                    <div id="xp-bar-fill" style="width:0%; height:100%; background:linear-gradient(90deg, #f97316, #fbbf24); transition:width 0.8s ease-out;"></div>
+                <div id="u-name" style="font-size:1.35rem; font-weight:700; margin:5px 0 2px; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:190px;">Loading...</div>
+                <div style="display:flex; justify-content:space-between; font-size:0.72rem; color:#bae6fd; font-weight:600;">
+                    <span>XP PROGRESS</span>
+                    <span id="xp-nums">0 / 100</span>
+                </div>
+                <div style="width:100%; height:8px; background:rgba(2, 8, 22, 0.65); border-radius:10px; overflow:hidden; border:1px solid rgba(125, 211, 252, 0.3); margin-top:5px;">
+                    <div id="xp-bar-fill" style="width:0%; height:100%; background:linear-gradient(90deg, #0284c7, #38bdf8, #bae6fd); transition:width 0.8s ease-out; box-shadow:0 0 12px var(--primary);"></div>
                 </div>
             </div>
         </div>
 
-        <div style="margin-top:20px;">
+        <div style="margin-top:8px;">
             <div class="class-btn" onclick="transitionTo(['Class 12'])">
                 <div class="class-text">CLASS 12</div>
-                <div style="font-size:0.8rem; color:#888; margin-top:8px; font-weight:500;">TAP TO ACCESS ARCHIVES</div>
+                <div style="font-size:0.78rem; color:#94a3b8; margin-top:8px; font-weight:600; letter-spacing:1.5px; position:relative; z-index:2;">❄️ TAP TO ACCESS FROST ARCHIVES</div>
             </div>
         </div>
 
-        <div class="glass-box" id="curse-box" style="display:none; border:1px solid var(--danger); text-align:center; cursor:pointer; margin-top:30px;" onclick="startMistakes()">
-            <div style="color:var(--danger); font-family:'Orbitron'; font-size:1rem;">🚨 WEAK SPOTS FOUND</div>
-            <div style="font-size:0.85rem; color:#aaa; margin-top:5px;">Review <span id="curse-count" style="font-weight:bold; color:white;">0</span> mistakes</div>
+        <div class="glass-box" id="curse-box" style="display:none; border:1px solid rgba(251, 113, 133, 0.6); text-align:center; cursor:pointer; margin-top:22px; background:rgba(251, 113, 133, 0.08);" onclick="startMistakes()">
+            <div style="color:var(--danger); font-family:'Orbitron'; font-size:0.95rem;">🚨 WEAK SPOTS DETECTED</div>
+            <div style="font-size:0.84rem; color:#cbd5e1; margin-top:5px;">Review <span id="curse-count" style="font-weight:bold; color:#fff;">0</span> saved mistakes</div>
         </div>
         
-        <div id="admin-btn" style="display:none; text-align:center; margin-top:20px;">
-            <button onclick="mode='admin'; nav(['Class 12']);" style="background:#222; color:#fff; border:1px solid #444; padding:8px 20px; border-radius:20px; font-size:0.7rem;">ADMIN PANEL</button>
+        <div id="admin-btn" style="display:none; text-align:center; margin-top:18px;">
+            <button onclick="mode='admin'; nav(['Class 12']);" style="background:rgba(12, 28, 54, 0.8); color:var(--primary-bright); border:1px solid rgba(125, 211, 252, 0.35); padding:9px 22px; border-radius:20px; font-size:0.72rem; font-family:'Orbitron'; cursor:pointer;">⚙️ ADMIN ARCHIVE PANEL</button>
         </div>
-        <div style="text-align:center; margin-top:40px; font-size:0.75rem; color:#555; font-family:'Orbitron'; letter-spacing: 2px;">
-    </> DEVELOPED WITH ⚡ BY ABHIJEET
+
+        <div style="text-align:center; margin-top:36px; font-size:0.72rem; color:#64748b; font-family:'Orbitron'; letter-spacing: 2px;">
+            &lt;/&gt; DEVELOPED WITH ❄️ BY ABHIJEET
         </div>
     </div>
 
+    <!-- LEADERBOARD SCREEN -->
     <div id="lb-screen" class="screen">
-        <h2 style="text-align:center; color:var(--gold); font-family:'Orbitron'; margin-bottom:20px;">TOP 100</h2>
-        <div style="display:flex; background:rgba(255,255,255,0.03); border-radius:25px; padding:5px; margin-bottom:25px; border:1px solid #222;">
+        <h2 style="text-align:center; color:var(--primary-bright); font-family:'Orbitron'; margin-bottom:18px; text-shadow:0 0 18px var(--primary-glow);">👑 FROZEN THRONE</h2>
+        <div style="display:flex; background:rgba(12, 28, 54, 0.6); border-radius:25px; padding:5px; margin-bottom:18px; border:var(--border);">
             <div class="lb-tab active" onclick="loadLb('daily', this)">Daily</div>
             <div class="lb-tab" onclick="loadLb('weekly', this)">Weekly</div>
             <div class="lb-tab" onclick="loadLb('all', this)">Overall</div>
@@ -276,54 +568,98 @@
         <div id="lb-list"></div>
     </div>
 
+    <!-- PROFILE & STATS SCREEN -->
     <div id="profile-screen" class="screen">
-        <h2 style="text-align:center; font-family:'Orbitron'; color:var(--primary);">SETTINGS</h2>
+        <h2 style="text-align:center; font-family:'Orbitron'; color:var(--primary-bright); text-shadow:0 0 18px var(--primary-glow); margin-bottom:18px;">❄️ PROFILE & STATS</h2>
+
+        <!-- Detailed Profile Stats Dashboard -->
+        <div class="stats-grid">
+            <div class="stat-tile">
+                <div class="stat-val" id="st-quizzes">0</div>
+                <div class="stat-lbl">📝 QUIZZES PLAYED</div>
+            </div>
+            <div class="stat-tile">
+                <div class="stat-val" id="st-acc" style="color:var(--success);">0%</div>
+                <div class="stat-lbl">🎯 ACCURACY</div>
+            </div>
+            <div class="stat-tile">
+                <div class="stat-val" id="st-correct" style="color:#6ee7b7;">0</div>
+                <div class="stat-lbl">✅ TOTAL CORRECT</div>
+            </div>
+            <div class="stat-tile">
+                <div class="stat-val" id="st-wrong" style="color:var(--danger);">0</div>
+                <div class="stat-lbl">❌ TOTAL WRONG</div>
+            </div>
+        </div>
+
+        <div class="glass-box" style="display:flex; justify-content:space-around; align-items:center; padding:14px;">
+            <div style="text-align:center;">
+                <div style="font-family:'Orbitron'; font-size:1.25rem; font-weight:800; color:#fde047;" id="st-streak">🔥 1d</div>
+                <div style="font-size:0.7rem; color:#94a3b8; margin-top:2px;">CURRENT STREAK</div>
+            </div>
+            <div style="width:1px; height:32px; background:rgba(125,211,252,0.2);"></div>
+            <div style="text-align:center;">
+                <div style="font-family:'Orbitron'; font-size:1.25rem; font-weight:800; color:var(--primary-bright);" id="st-best-streak">🏆 1d</div>
+                <div style="font-size:0.7rem; color:#94a3b8; margin-top:2px;">BEST STREAK</div>
+            </div>
+        </div>
+
         <div class="glass-box">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
-                <span style="font-size:1rem;">🔊 Sound Effects</span> <label class="switch"><input type="checkbox" id="tog-sound" onchange="saveSet()"><span class="slider"></span></label>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:18px;">
+                <span style="font-size:0.95rem;">🔊 Sound Effects</span>
+                <label class="switch"><input type="checkbox" id="tog-sound" onchange="saveSet()"><span class="slider"></span></label>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:18px;">
+                <span style="font-size:0.95rem;">📳 Haptic Vibration</span>
+                <label class="switch"><input type="checkbox" id="tog-vib" onchange="saveSet()"><span class="slider"></span></label>
             </div>
             <div style="display:flex; justify-content:space-between; align-items:center;">
-                <span style="font-size:1rem;">📳 Haptic Vibration</span> <label class="switch"><input type="checkbox" id="tog-vib" onchange="saveSet()"><span class="slider"></span></label>
+                <span style="font-size:0.95rem;">❄️ Snow & Ice Effects</span>
+                <label class="switch"><input type="checkbox" id="tog-snow" onchange="saveSet()"><span class="slider"></span></label>
             </div>
         </div>
+
         <div class="glass-box" onclick="tg.openTelegramLink('https://t.me/errorkid_05')" style="display:flex; align-items:center; cursor:pointer;">
-            <span style="font-size:1.4rem; margin-right:15px;">📢</span> <span style="font-weight:600;">Join Channel</span>
+            <span style="font-size:1.4rem; margin-right:15px;">📢</span> <span style="font-weight:600;">Join Official Channel</span>
         </div>
         <div class="glass-box" onclick="tg.openTelegramLink('https://t.me/share/url?url=https://t.me/errorkid_05')" style="display:flex; align-items:center; cursor:pointer;">
-            <span style="font-size:1.4rem; margin-right:15px;">📤</span> <span style="font-weight:600;">Share App</span>
+            <span style="font-size:1.4rem; margin-right:15px;">📤</span> <span style="font-weight:600;">Share App with Friends</span>
         </div>
     </div>
 
+    <!-- FOLDER SCREEN -->
     <div id="folder-screen" class="screen">
-        <h3 id="folder-title" style="text-align:center; font-family:'Orbitron'; color:var(--primary);">ARCHIVE</h3>
-        <div style="text-align:center; margin-bottom:15px; color:#666; font-size:0.8rem;">Select one or more chapters</div>
+        <h3 id="folder-title" style="text-align:center; font-family:'Orbitron'; color:var(--primary-bright); letter-spacing:2px;">❄️ ARCHIVES</h3>
+        <div style="text-align:center; margin-bottom:15px; color:#94a3b8; font-size:0.8rem;">Select one or more chapters</div>
         <div id="folder-list"></div>
-        <button id="config-btn" onclick="handleStartClick()" style="width:100%; padding:18px; background:var(--primary); border:none; border-radius:14px; color:#000; font-weight:800; font-family:'Orbitron'; margin-top:20px; display:none; box-shadow:0 0 20px var(--primary-glow);">START PRACTICE</button>
-        <button onclick="transitionTo(null, 'back')" style="width:100%; padding:15px; background:transparent; border:1px solid #444; border-radius:14px; color:#aaa; margin-top:10px; font-weight:600;">BACK</button>
+        <button id="config-btn" class="btn-primary-ice" onclick="handleStartClick()" style="margin-top:16px; display:none;">START PRACTICE</button>
+        <button onclick="transitionTo(null, 'back')" style="width:100%; padding:14px; background:rgba(12, 28, 54, 0.5); border:var(--border); border-radius:14px; color:#cbd5e1; margin-top:10px; font-weight:600; font-family:'Orbitron'; font-size:0.85rem;">BACK</button>
     </div>
 
+    <!-- UNLIMITED SETUP SCREEN -->
     <div id="unlimited-setup-screen" class="screen" style="justify-content:center;">
-        <h2 style="text-align:center; color:var(--primary); font-family:'Orbitron'; margin-bottom:10px;">PRACTICE MODE</h2>
-        <div style="text-align:center; color:#aaa; margin-bottom:30px; font-size:0.9rem;">Choose question sequence</div>
+        <h2 style="text-align:center; color:var(--primary-bright); font-family:'Orbitron'; margin-bottom:10px;">PRACTICE MODE</h2>
+        <div style="text-align:center; color:#94a3b8; margin-bottom:28px; font-size:0.9rem;">Choose question sequence</div>
         
-        <button onclick="startUnlimited(false)" style="width:100%; padding:18px; background:var(--primary); border:none; border-radius:14px; font-weight:800; color:black; font-family:'Orbitron'; margin-bottom:15px; box-shadow:0 0 15px var(--primary-glow);">➡️ LINE BY LINE</button>
-        <button onclick="startUnlimited(true)" style="width:100%; padding:18px; background:transparent; border:2px solid var(--primary); border-radius:14px; font-weight:800; color:var(--primary); font-family:'Orbitron'; margin-bottom:15px;">🔀 RANDOM MIX</button>
-        <button onclick="document.getElementById('unlimited-setup-screen').style.display='none'; document.getElementById('folder-screen').style.display='flex';" style="width:100%; padding:15px; background:transparent; border:1px solid #444; border-radius:14px; color:#aaa; margin-top:10px;">CANCEL</button>
+        <button class="btn-primary-ice" onclick="startUnlimited(false)" style="margin-bottom:14px;">➡️ LINE BY LINE</button>
+        <button onclick="startUnlimited(true)" style="width:100%; padding:17px; background:rgba(56, 189, 248, 0.1); border:2px solid var(--primary); border-radius:15px; font-weight:800; color:var(--primary-bright); font-family:'Orbitron'; margin-bottom:14px;">🔀 RANDOM MIX</button>
+        <button onclick="document.getElementById('unlimited-setup-screen').style.display='none'; document.getElementById('folder-screen').style.display='flex';" style="width:100%; padding:14px; background:transparent; border:var(--border); border-radius:14px; color:#94a3b8; margin-top:8px;">CANCEL</button>
     </div>
 
+    <!-- QUIZ CONFIG SCREEN -->
     <div id="setup-screen" class="screen" style="justify-content:center;">
-        <h2 style="text-align:center; color:var(--primary); font-family:'Orbitron'; margin-bottom:10px;">CONFIG</h2>
-        <div style="text-align:center; margin-bottom:20px;">
-            <div style="font-size:0.85rem; color:#aaa; font-weight:bold;">TOTAL QUESTIONS FOUND</div>
-            <div id="total-q-display" style="font-size:2.5rem; font-weight:900; font-family:'Orbitron'; color:var(--gold); text-shadow:0 0 15px rgba(255,215,0,0.3);">0</div>
+        <h2 style="text-align:center; color:var(--primary-bright); font-family:'Orbitron'; margin-bottom:10px;">❄️ CONFIG</h2>
+        <div style="text-align:center; margin-bottom:18px;">
+            <div style="font-size:0.8rem; color:#94a3b8; font-weight:bold; letter-spacing:1px;">TOTAL QUESTIONS FOUND</div>
+            <div id="total-q-display" style="font-size:2.5rem; font-weight:900; font-family:'Orbitron'; color:var(--gold); text-shadow:0 0 18px rgba(251,191,36,0.35);">0</div>
         </div>
         <div class="glass-box" style="padding:20px;">
-            <label style="color:#aaa; font-size:0.85rem; display:block; text-align:center; font-weight:bold;">SELECT LIMIT</label>
+            <label style="color:#bae6fd; font-size:0.82rem; display:block; text-align:center; font-weight:bold; letter-spacing:1px;">SELECT LIMIT</label>
             <div style="position:relative;">
                 <div class="picker-center-line"></div>
                 <div class="lock-picker" id="q-picker" onscroll="updatePickerGlow()"></div>
             </div>
-            <label style="color:#aaa; font-size:0.85rem; display:block; text-align:center; font-weight:bold; margin-top:25px;">TIMER PER QUESTION</label>
+            <label style="color:#bae6fd; font-size:0.82rem; display:block; text-align:center; font-weight:bold; margin-top:22px; letter-spacing:1px;">TIMER PER QUESTION</label>
             <div class="time-btn-row" id="time-picker">
                 <div class="time-btn" onclick="selectTime(this, 15)">15s</div>
                 <div class="time-btn active" onclick="selectTime(this, 30)">30s</div>
@@ -331,66 +667,79 @@
                 <div class="time-btn" onclick="selectTime(this, 60)">60s</div>
             </div>
         </div>
-        <button onclick="finalStart()" style="width:100%; padding:18px; background:var(--primary); border:none; border-radius:14px; font-weight:800; color:black; font-family:'Orbitron'; margin-top:10px; box-shadow:0 0 20px var(--primary-glow);">EXPAND DOMAIN</button>
-        <button onclick="document.getElementById('setup-screen').style.display='none'; document.getElementById('folder-screen').style.display='flex';" style="width:100%; padding:15px; background:transparent; border:1px solid #444; border-radius:14px; color:#aaa; margin-top:10px;">CANCEL</button>
+        <button class="btn-primary-ice" onclick="finalStart()" style="margin-top:8px;">❄️ ENTER ARENA</button>
+        <button onclick="document.getElementById('setup-screen').style.display='none'; document.getElementById('folder-screen').style.display='flex';" style="width:100%; padding:14px; background:transparent; border:var(--border); border-radius:14px; color:#94a3b8; margin-top:10px;">CANCEL</button>
     </div>
 
+    <!-- GAME SCREEN -->
     <div id="game-screen" class="screen">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; z-index:2;">
-            <div style="background:rgba(255,255,255,0.1); padding:5px 15px; border-radius:12px; font-size:1rem; font-weight:600;" id="timer-box">30s</div>
-            <div style="color:var(--primary); font-family:'Orbitron'; font-size:1.1rem;">SCORE: <span id="curr-score">0</span></div>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; z-index:2;">
+            <div style="background:rgba(56, 189, 248, 0.14); border:1px solid rgba(125, 211, 252, 0.3); color:var(--primary-bright); padding:5px 15px; border-radius:12px; font-size:0.95rem; font-weight:700; font-family:'Orbitron';" id="timer-box">30s</div>
+            <div style="color:var(--primary-bright); font-family:'Orbitron'; font-size:1.05rem; text-shadow:0 0 12px var(--primary-glow);">SCORE: <span id="curr-score">0</span></div>
         </div>
+        <!-- Dynamic Ice Timer Bar -->
+        <div class="ice-timer-track" id="ice-timer-track">
+            <div id="ice-timer-bar"></div>
+        </div>
+
         <div id="q-palette" class="q-palette"></div>
+
         <div class="q-container" id="main-q-box">
-            <div id="q-txt" style="font-size:1.05rem; line-height:1.6; font-weight:500; position:relative; z-index:2;">Loading...</div>
+            <button class="report-btn" onclick="openReportModal()">🚩 Report</button>
+            <div id="q-txt" style="font-size:1.03rem; line-height:1.6; font-weight:500; position:relative; z-index:2; color:#f0f9ff;">Loading...</div>
         </div>
+
         <div id="opts" style="z-index:2; position:relative;"></div>
-        <div style="display:flex; gap:10px; margin-top:15px; z-index:2; position:relative;">
-            <button id="skip-btn" onclick="skipQuestion()" style="flex:1; padding:15px; background:transparent; border:1px solid #666; color:#aaa; border-radius:12px; font-family:'Orbitron'; font-weight:bold;">⏭️ SKIP</button>
-            <button id="next-btn" onclick="nextQuestion()" style="flex:1; padding:15px; background:var(--primary); border:none; color:#000; border-radius:12px; font-family:'Orbitron'; font-weight:bold; display:none;">NEXT ➡️</button>
+
+        <div style="display:flex; gap:10px; margin-top:14px; z-index:2; position:relative;">
+            <button id="skip-btn" onclick="skipQuestion()" style="flex:1; padding:15px; background:rgba(12, 28, 54, 0.6); border:var(--border); color:#cbd5e1; border-radius:13px; font-family:'Orbitron'; font-weight:bold; font-size:0.85rem;">⏭️ SKIP</button>
+            <button id="next-btn" onclick="nextQuestion()" class="btn-primary-ice" style="flex:1; padding:15px; display:none; font-size:0.88rem;">NEXT ➡️</button>
         </div>
         <div class="stop-btn" onclick="finishQuiz()" style="margin-top:10px; z-index:2; position:relative;">🛑 STOP & SUBMIT</div>
     </div>
 
+    <!-- RESULT SCREEN -->
     <div id="result-screen" class="screen" style="justify-content:center; text-align:center;">
-        <h2 style="color:var(--primary); font-family:'Orbitron'; letter-spacing:2px;">RESULT</h2>
-        <div style="font-size:4rem; font-weight:800; font-family:'Orbitron'; margin:10px 0; text-shadow:0 0 30px var(--primary-glow);" id="final-score">0</div>
-        <div style="color:#aaa; font-size:0.9rem; margin-bottom:30px;">TOTAL SCORE</div>
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:15px; width:100%;">
-            <div class="glass-box" style="padding:15px;"><div style="color:#22c55e; font-size:1.5rem; font-family:'Orbitron';" id="res-acc">0%</div><div style="font-size:0.75rem; color:#888;">Accuracy</div></div>
-            <div class="glass-box" style="padding:15px;"><div style="color:var(--danger); font-size:1.5rem; font-family:'Orbitron';" id="res-wrong">0</div><div style="font-size:0.75rem; color:#888;">Mistakes</div></div>
-            <div class="glass-box" style="padding:15px;"><div style="color:#fff; font-size:1.5rem; font-family:'Orbitron';" id="res-time">0s</div><div style="font-size:0.75rem; color:#888;">Time Taken</div></div>
-            <div class="glass-box" style="padding:15px;"><div style="color:#fff; font-size:1.5rem; font-family:'Orbitron';" id="res-total">0</div><div style="font-size:0.75rem; color:#888;">Questions</div></div>
+        <h2 style="color:var(--primary-bright); font-family:'Orbitron'; letter-spacing:2px;">❄️ RESULT</h2>
+        <div style="font-size:4rem; font-weight:800; font-family:'Orbitron'; margin:8px 0; color:#fff; text-shadow:0 0 32px var(--primary-glow);" id="final-score">0</div>
+        <div style="color:#94a3b8; font-size:0.85rem; margin-bottom:26px; letter-spacing:1.5px;">TOTAL SCORE</div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; width:100%;">
+            <div class="glass-box" style="padding:15px; margin-bottom:0;"><div style="color:var(--success); font-size:1.5rem; font-family:'Orbitron';" id="res-acc">0%</div><div style="font-size:0.75rem; color:#94a3b8;">Accuracy</div></div>
+            <div class="glass-box" style="padding:15px; margin-bottom:0;"><div style="color:var(--danger); font-size:1.5rem; font-family:'Orbitron';" id="res-wrong">0</div><div style="font-size:0.75rem; color:#94a3b8;">Mistakes</div></div>
+            <div class="glass-box" style="padding:15px; margin-bottom:0;"><div style="color:#fff; font-size:1.5rem; font-family:'Orbitron';" id="res-time">0s</div><div style="font-size:0.75rem; color:#94a3b8;">Time Taken</div></div>
+            <div class="glass-box" style="padding:15px; margin-bottom:0;"><div style="color:var(--primary-bright); font-size:1.5rem; font-family:'Orbitron';" id="res-total">0</div><div style="font-size:0.75rem; color:#94a3b8;">Questions</div></div>
         </div>
-        <button onclick="showReview()" style="width:100%; padding:18px; background:transparent; border:1px solid var(--primary); color:var(--primary); font-weight:bold; border-radius:15px; font-family:'Orbitron'; margin-top:20px;">🔍 REVIEW QUIZ</button>
-        <button onclick="tab('home')" style="margin-top:40px; padding:18px 50px; background:var(--primary); color:black; font-weight:bold; border-radius:30px; border:none; font-family:'Orbitron';">HOME</button>
+        <button onclick="showReview()" style="width:100%; padding:16px; background:rgba(56, 189, 248, 0.1); border:1px solid var(--primary); color:var(--primary-bright); font-weight:bold; border-radius:15px; font-family:'Orbitron'; margin-top:20px;">🔍 REVIEW QUIZ</button>
+        <button class="btn-primary-ice" onclick="tab('home', document.querySelectorAll('.dock-item')[0])" style="margin-top:16px; border-radius:30px;">🏠 BACK TO HOME</button>
     </div> 
       
+    <!-- REVIEW SCREEN -->
     <div id="review-screen" class="screen">
-        <h2 style="text-align:center; color:var(--primary); font-family:'Orbitron';">REVIEW ROOM</h2>
-        <div style="display:flex; background:rgba(255,255,255,0.03); border-radius:15px; padding:5px; margin-bottom:15px; border:1px solid #222;">
+        <h2 style="text-align:center; color:var(--primary-bright); font-family:'Orbitron';">🔍 REVIEW ROOM</h2>
+        <div style="display:flex; background:rgba(12, 28, 54, 0.6); border-radius:18px; padding:5px; margin-bottom:15px; border:var(--border);">
             <div class="lb-tab active" onclick="filterReview('all', this)">All</div>
             <div class="lb-tab" onclick="filterReview('correct', this)">Correct</div>
             <div class="lb-tab" onclick="filterReview('incorrect', this)">Incorrect</div>
             <div class="lb-tab" onclick="filterReview('skipped', this)">Skipped</div>
         </div>
         <div id="review-list" style="overflow-y:auto; flex:1; margin-bottom:15px; padding-right:5px;"></div>
-        <button onclick="document.getElementById('review-screen').style.display='none'; document.getElementById('result-screen').style.display='flex';" class="stop-btn" style="border-color:#444; color:#aaa;">🔙 BACK TO RESULT</button>
+        <button onclick="document.getElementById('review-screen').style.display='none'; document.getElementById('result-screen').style.display='flex';" class="stop-btn" style="border-color:rgba(125,211,252,0.35); color:#bae6fd; background:rgba(12,28,54,0.6);">🔙 BACK TO RESULT</button>
     </div>
 
+    <!-- FLOATING FROSTED DOCK -->
     <div class="dock-container">
         <div class="dock-item active-dock" onclick="switchTheme('home'); tab('home', this)">🏠</div>
         <div class="dock-item" onclick="switchTheme('home'); tab('lb', this)">🏆</div>
         <div class="dock-item" onclick="switchTheme('prof'); tab('profile', this)">👤</div>
     </div>
 
-    <!-- Baki upar ka HTML/CSS same rahega -->
-<!-- Niche jaha se <script> shuru hota hai waha se in functions ko replace kar lijiye -->
-
     <script>
         const tg = window.Telegram.WebApp;
         tg.expand(); 
-        tg.setHeaderColor('#0a0a0a');
+        try {
+            tg.setHeaderColor('#040b18');
+            tg.setBackgroundColor('#040b18');
+        } catch(e) {}
         
         const user = tg.initDataUnsafe.user || {id: 123, first_name: "Student"};
 
@@ -398,9 +747,15 @@
         let mistakes = [], solvedMistakes = [], reviewData = [];
         let curr = 0, score = 0, timer = 30, tInt, wrongCount = 0;
         let mode = 'normal';
-        let settings = JSON.parse(localStorage.getItem('bseb_set')) || {sound: true, vib: true};
+        let savedSet = JSON.parse(localStorage.getItem('bseb_set')) || {};
+        let settings = {
+            sound: savedSet.sound !== undefined ? savedSet.sound : true,
+            vib: savedSet.vib !== undefined ? savedSet.vib : true,
+            snow: savedSet.snow !== undefined ? savedSet.snow : true
+        };
         let startTime, endTime;
-        let comboStreak = 0; 
+        let comboStreak = 0;
+        let timerWasRunning = false;
         
         window.selectedTimer = 30; 
         window.isUnlimitedBuffer = false; 
@@ -417,8 +772,156 @@
         
         if(document.getElementById('tog-sound')) { document.getElementById('tog-sound').checked = settings.sound; }
         if(document.getElementById('tog-vib')) { document.getElementById('tog-vib').checked = settings.vib; }
+        if(document.getElementById('tog-snow')) { document.getElementById('tog-snow').checked = settings.snow; }
 
-        sync();
+        // ==========================================
+        // ❄️ 3D DEPTH SNOWFALL + TAP ICE SPARKLES ENGINE
+        // ==========================================
+        const snowCanvas = document.getElementById('snow-canvas');
+        const ctx = snowCanvas.getContext('2d');
+        let flakes = [];
+        let sparkles = [];
+        let snowAnimId = null;
+
+        function resizeCanvas() {
+            snowCanvas.width = window.innerWidth;
+            snowCanvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        function initFlakes() {
+            flakes = [];
+            const count = 42;
+            for(let i = 0; i < count; i++) {
+                const isNear = i % 3 === 0;
+                flakes.push({
+                    x: Math.random() * snowCanvas.width,
+                    y: Math.random() * snowCanvas.height,
+                    r: isNear ? (Math.random() * 2.3 + 1.6) : (Math.random() * 1.4 + 0.6),
+                    speedY: isNear ? (Math.random() * 0.9 + 0.65) : (Math.random() * 0.45 + 0.25),
+                    drift: Math.random() * 0.6 - 0.3,
+                    angle: Math.random() * Math.PI * 2,
+                    alpha: isNear ? (Math.random() * 0.45 + 0.45) : (Math.random() * 0.35 + 0.2)
+                });
+            }
+        }
+        initFlakes();
+
+        function spawnIceSparkles(x, y, count = 10) {
+            if(!settings.snow) return;
+            for(let i = 0; i < count; i++) {
+                const angle = (Math.PI * 2 * i) / count + (Math.random() * 0.4);
+                const speed = Math.random() * 2.8 + 1.4;
+                sparkles.push({
+                    x, y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    size: Math.random() * 2.8 + 1.5,
+                    life: 1.0
+                });
+            }
+        }
+
+        document.addEventListener('pointerdown', (e) => {
+            spawnIceSparkles(e.clientX, e.clientY, 7);
+        });
+
+        function renderSnow() {
+            ctx.clearRect(0, 0, snowCanvas.width, snowCanvas.height);
+            if(!settings.snow) return;
+
+            for(let f of flakes) {
+                f.angle += 0.015;
+                f.y += f.speedY;
+                f.x += Math.sin(f.angle) * 0.35 + f.drift;
+                if(f.y > snowCanvas.height + 5) { f.y = -5; f.x = Math.random() * snowCanvas.width; }
+                if(f.x > snowCanvas.width + 5) f.x = -5;
+                if(f.x < -5) f.x = snowCanvas.width + 5;
+
+                ctx.beginPath();
+                ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(219, 244, 255, ${f.alpha})`;
+                ctx.fill();
+            }
+
+            for(let i = sparkles.length - 1; i >= 0; i--) {
+                let s = sparkles[i];
+                s.x += s.vx;
+                s.y += s.vy;
+                s.vx *= 0.94;
+                s.vy *= 0.94;
+                s.life -= 0.04;
+                if(s.life <= 0) {
+                    sparkles.splice(i, 1);
+                    continue;
+                }
+                ctx.save();
+                ctx.translate(s.x, s.y);
+                ctx.rotate(s.life * 3);
+                ctx.fillStyle = `rgba(186, 230, 253, ${s.life})`;
+                ctx.fillRect(-s.size/2, -s.size/2, s.size, s.size);
+                ctx.restore();
+            }
+            snowAnimId = requestAnimationFrame(renderSnow);
+        }
+
+        function applySnowSetting() {
+            if(settings.snow) {
+                document.body.classList.remove('no-snow');
+                if(!snowAnimId) renderSnow();
+            } else {
+                document.body.classList.add('no-snow');
+                if(snowAnimId) { cancelAnimationFrame(snowAnimId); snowAnimId = null; }
+                ctx.clearRect(0, 0, snowCanvas.width, snowCanvas.height);
+            }
+        }
+        applySnowSetting();
+
+        // ==========================================
+        // 🛠️ MAINTENANCE CHECK & TOAST HELPER
+        // ==========================================
+        let toastTimer = null;
+        function showToast(icon, title, sub) {
+            const tb = document.getElementById('toast-banner');
+            document.getElementById('toast-icon').innerText = icon;
+            document.getElementById('toast-title').innerText = title;
+            document.getElementById('toast-sub').innerText = sub;
+            tb.classList.add('show');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => tb.classList.remove('show'), 3600);
+        }
+
+        function handleMaintenanceState(maint, msg, isAdminUser) {
+            const overlay = document.getElementById('maintenance-overlay');
+            const adminPill = document.getElementById('admin-maint-pill');
+            if(maint && !isAdminUser) {
+                document.getElementById('maint-reason-txt').innerText = msg || "BSEB Quiz Pro is under maintenance. Back soon!";
+                overlay.style.display = 'flex';
+                adminPill.style.display = 'none';
+                return true;
+            } else {
+                overlay.style.display = 'none';
+                adminPill.style.display = (maint && isAdminUser) ? 'block' : 'none';
+                return false;
+            }
+        }
+
+        function checkMaintenanceStatus(isManualRetry = false) {
+            fetch(`/api/status?uid=${user.id}`)
+            .then(r => r.json())
+            .then(d => {
+                const blocked = handleMaintenanceState(d.maintenance, d.message, d.is_admin);
+                if(!blocked) {
+                    if(isManualRetry) showToast('❄️', 'WE ARE BACK LIVE!', 'Welcome back to BSEB Quiz Pro');
+                    sync();
+                } else if(isManualRetry) {
+                    tg.showAlert("Still under maintenance. Please try again shortly!");
+                }
+            }).catch(() => sync());
+        }
+
+        checkMaintenanceStatus(false);
 
         function showFloatingText(x, y, text, type) {
             let el = document.createElement('div');
@@ -426,12 +929,11 @@
             el.innerText = text;
             el.style.left = x + 'px'; 
             el.style.top = y + 'px';
-            if(type === 'win') { el.style.color = '#22c55e'; } else { el.style.color = 'var(--danger)'; }
+            if(type === 'win') { el.style.color = '#7dd3fc'; } else { el.style.color = 'var(--danger)'; }
             document.body.appendChild(el);
-            setTimeout(() => { el.remove(); }, 1000);
+            setTimeout(() => { el.remove(); }, 950);
         }
 
-        // NAYA 3: Transition logic update (Smart Door and Fade)
         function transitionTo(p, action) {
             let isDoorTransition = (action !== 'back') || (action === 'back' && path.length <= 1);
             
@@ -440,10 +942,9 @@
                 if(door) door.classList.add('door-closed');
                 setTimeout(() => {
                     if(action === 'back') { back(); } else { nav(p); }
-                    setTimeout(() => { if(door) door.classList.remove('door-closed'); }, 500);
-                }, 600);
+                    setTimeout(() => { if(door) door.classList.remove('door-closed'); }, 450);
+                }, 550);
             } else {
-                // Sub-folder back navigation (fade)
                 let folderScreen = document.getElementById('folder-screen');
                 folderScreen.style.transition = 'opacity 0.2s';
                 folderScreen.style.opacity = '0';
@@ -454,18 +955,27 @@
                 }, 200);
             }
         }
-
-        // --- BAKI SAARA SCRIPT SAME WAISA HI RAHEGA ---
     
-        function sync(addScore=0) {
-            fetch('/api/get_data?lang=en').then(r=>r.json()).then(d=> fullData=d).catch(e => console.log("DB Get Error", e));
+        function sync(addScore=0, quizStats=null) {
+            fetch(`/api/get_data?lang=en&uid=${user.id}`)
+            .then(r=>r.json())
+            .then(d => {
+                if(d.maintenance) { handleMaintenanceState(true, d.message, false); return; }
+                fullData = d;
+            }).catch(e => console.log("DB Get Error", e));
+
             fetch('/api/user/sync', {
                 method:'POST', 
                 headers:{'Content-Type':'application/json'},
-                body: JSON.stringify({ id: user.id, name: user.first_name, add_score: addScore, mistakes: mistakes, solved: solvedMistakes })
+                body: JSON.stringify({
+                    id: user.id, name: user.first_name, add_score: addScore,
+                    mistakes: mistakes, solved: solvedMistakes, quiz_stats: quizStats
+                })
             })
             .then(r=>r.json())
             .then(d => {
+                if(handleMaintenanceState(d.maintenance, d.maintenance_msg || d.message, d.is_admin)) return;
+
                 if(document.getElementById('u-grade')) document.getElementById('u-grade').innerText = d.grade;
                 if(document.getElementById('xp-nums')) document.getElementById('xp-nums').innerText = `${d.current_xp} / ${d.req_xp}`;
                 let h = d.percent;
@@ -473,6 +983,25 @@
                 if(water) { water.style.height = h + "%"; }
                 let xpBar = document.getElementById('xp-bar-fill');
                 if(xpBar) { xpBar.style.width = h + "%"; }
+
+                const streakVal = d.streak || 1;
+                const bestStreakVal = d.best_streak || streakVal;
+                if(document.getElementById('u-streak-badge')) document.getElementById('u-streak-badge').innerText = `🔥 ${streakVal}d`;
+                if(document.getElementById('st-streak')) document.getElementById('st-streak').innerText = `🔥 ${streakVal}d`;
+                if(document.getElementById('st-best-streak')) document.getElementById('st-best-streak').innerText = `🏆 ${bestStreakVal}d`;
+
+                if(d.streak_updated && d.streak_bonus > 0) {
+                    const title = d.streak_bonus >= 50 ? `🎉 7-DAY STREAK MILESTONE!` : `🔥 ${streakVal} DAY STREAK!`;
+                    showToast('🔥', title, `+${d.streak_bonus} Bonus XP added to your profile!`);
+                }
+
+                if(d.stats) {
+                    if(document.getElementById('st-quizzes')) document.getElementById('st-quizzes').innerText = d.stats.quizzes_played;
+                    if(document.getElementById('st-acc')) document.getElementById('st-acc').innerText = d.stats.accuracy + '%';
+                    if(document.getElementById('st-correct')) document.getElementById('st-correct').innerText = d.stats.total_correct;
+                    if(document.getElementById('st-wrong')) document.getElementById('st-wrong').innerText = d.stats.total_wrong;
+                }
+
                 if(d.mistake_count > 0 && document.getElementById('curse-box')) {
                     document.getElementById('curse-box').style.display = 'block';
                     document.getElementById('curse-count').innerText = d.mistake_count;
@@ -483,7 +1012,7 @@
         }
 
         function switchTheme(t) {
-            document.body.style.background = (t==='quiz') ? '#111111' : (t==='prof' ? '#050505' : '#0a0a0a');
+            document.body.style.background = (t==='quiz') ? '#050e1f' : (t==='prof' ? '#030812' : '#040b18');
         }
 
         function tab(t, btn) {
@@ -508,16 +1037,24 @@
         
         function back() { 
             if(path.length > 1) { path.pop(); renderFolder(); } 
-            else { let homeBtn = document.querySelectorAll('.dock-item')[0]; switchTheme('home'); tab('home', homeBtn); } 
+            else {
+                mode = 'normal';
+                let homeBtn = document.querySelectorAll('.dock-item')[0];
+                switchTheme('home'); tab('home', homeBtn);
+            } 
         }
         
         function renderFolder() {
-            let ref = fullData; path.forEach(k=> ref=ref[k]);
+            let ref = fullData; path.forEach(k=> ref = ref ? ref[k] : null);
             let list = document.getElementById('folder-list'); if(!list) return;
-            list.innerHTML=''; if(!ref) return;
+            list.innerHTML='';
+            if(document.getElementById('folder-title')) {
+                document.getElementById('folder-title').innerText = "❄️ " + (path[path.length - 1] || "ARCHIVES").toUpperCase();
+            }
+            if(!ref) return;
             
             let keys = Object.keys(ref);
-            let isFile = ref[keys[0]] && Array.isArray(ref[keys[0]].data); 
+            let isFile = keys.length > 0 && ref[keys[0]] && Array.isArray(ref[keys[0]].data); 
 
             if(isFile) {
                 document.getElementById('config-btn').style.display='block';
@@ -534,7 +1071,7 @@
                 document.getElementById('config-btn').style.display='none';
                 keys.forEach(k=>{
                     let d = document.createElement('div'); d.className = 'glass-box'; d.style.display='flex'; d.style.alignItems='center'; d.style.cursor='pointer';
-                    d.innerHTML = `<span style="font-size:1.5rem; margin-right:15px;">📁</span> <span style="font-weight:600;">${k}</span>`;
+                    d.innerHTML = `<span style="font-size:1.5rem; margin-right:15px;">🧊</span> <span style="font-weight:600; color:#e0f2fe;">${k}</span>`;
                     d.onclick = ()=> { path.push(k); renderFolder(); };
                     if(mode==='admin') addDelBtn(d, k); list.appendChild(d);
                 });
@@ -617,13 +1154,23 @@
             mode='mistake'; window.quizTimerStart = 30; startEngine();
         }
 
+        function setFrostOverdrive(active) {
+            const vig = document.getElementById('frost-vignette');
+            if(vig) {
+                if(active) vig.classList.add('active');
+                else vig.classList.remove('active');
+            }
+        }
+
         function startEngine() {
             switchTheme('quiz');
             document.querySelectorAll('.screen').forEach(s=>s.style.display='none'); document.getElementById('game-screen').style.display='flex';
             let dock = document.querySelector('.dock-container'); if(dock) dock.style.display = 'none';
             curr=0; score=0; mistakes=[]; solvedMistakes=[]; wrongCount=0; comboStreak=0; startTime = new Date();
+            document.getElementById('curr-score').innerText = 0;
             reviewData = questions.map(q => ({ q: q.q, opts: q.opts, ans: q.ans, user_ans: null }));
             let mainBox = document.getElementById('main-q-box'); if(mainBox) mainBox.classList.remove('combo-glow');
+            setFrostOverdrive(false);
             loadQ();
         }
 
@@ -644,9 +1191,24 @@
 
         function jumpToQ(idx) { clearInterval(tInt); curr = idx; loadQ(); }
 
+        function updateTimerBarUI() {
+            const bar = document.getElementById('ice-timer-bar');
+            if(!bar) return;
+            const pct = Math.max(0, (timer / (window.quizTimerStart || 30)) * 100);
+            bar.style.width = pct + '%';
+            if(timer <= 5) bar.classList.add('danger');
+            else bar.classList.remove('danger');
+        }
+
         function loadQ() {
             if(curr>=questions.length) return finishQuiz();
-            let q = questions[curr]; document.getElementById('q-txt').innerText = q.q; renderPalette(); 
+            let q = questions[curr];
+            let mainBox = document.getElementById('main-q-box');
+            mainBox.classList.remove('q-slide-in');
+            void mainBox.offsetWidth;
+            mainBox.classList.add('q-slide-in');
+
+            document.getElementById('q-txt').innerText = q.q; renderPalette(); 
             let optsDiv = document.getElementById('opts'); optsDiv.innerHTML='';
             let alreadyAnswered = reviewData[curr] && reviewData[curr].user_ans !== null;
             
@@ -664,17 +1226,32 @@
                 } else { if(allOpts[cAns]) allOpts[cAns].classList.add('correct'); }
                 
                 document.getElementById('skip-btn').style.display = 'none'; document.getElementById('next-btn').style.display = 'block';
-                document.getElementById('timer-box').innerText = '--'; clearInterval(tInt);
+                document.getElementById('timer-box').innerText = '--';
+                document.getElementById('ice-timer-bar').style.width = '0%';
+                clearInterval(tInt);
             } else {
                 document.getElementById('skip-btn').style.display = 'block'; document.getElementById('next-btn').style.display = 'none';
-                if (mode === 'unlimited') { document.getElementById('timer-box').style.display = 'none'; clearInterval(tInt); } 
-                else { document.getElementById('timer-box').style.display = 'block'; timer = window.quizTimerStart; document.getElementById('timer-box').innerText = timer + 's'; clearInterval(tInt); tInt = setInterval(updateTimer, 1000); }
+                if (mode === 'unlimited') {
+                    document.getElementById('timer-box').style.display = 'none';
+                    document.getElementById('ice-timer-track').style.display = 'none';
+                    clearInterval(tInt);
+                } else {
+                    document.getElementById('timer-box').style.display = 'block';
+                    document.getElementById('ice-timer-track').style.display = 'block';
+                    timer = window.quizTimerStart;
+                    document.getElementById('timer-box').innerText = timer + 's';
+                    updateTimerBarUI();
+                    clearInterval(tInt);
+                    tInt = setInterval(updateTimer, 1000);
+                }
             }
         }
 
         function updateTimer() {
-            let box = document.getElementById('timer-box'); if(box) box.innerText = timer + 's';
-            if(timer-- <= 0) check(-1, null);
+            timer--;
+            let box = document.getElementById('timer-box'); if(box) box.innerText = Math.max(0, timer) + 's';
+            updateTimerBarUI();
+            if(timer <= 0) check(-1, null);
         }
 
         function check(i, btn, event) {
@@ -686,19 +1263,30 @@
             let x = event ? event.clientX : window.innerWidth / 2; let y = event ? event.clientY : window.innerHeight / 2;
 
             if(i === q.ans) {
-                if(btn) btn.classList.add('correct'); comboStreak++; 
-                score += 2; // NAYA: +2 marks for correct answer
+                if(btn) btn.classList.add('correct');
+                comboStreak++; 
+                score += 2;
+                spawnIceSparkles(x, y, 16);
+
                 if(comboStreak >= 3) {
-                    document.getElementById('main-q-box').classList.add('combo-glow'); showFloatingText(x, y-40, `🔥 COMBO x${comboStreak}! +2`, "win");
-                } else { showFloatingText(x, y, "+2", "win"); }
+                    document.getElementById('main-q-box').classList.add('combo-glow');
+                    setFrostOverdrive(true);
+                    showFloatingText(x, y-38, `❄️ FROST COMBO x${comboStreak}! +2`, "win");
+                } else {
+                    showFloatingText(x, y, "❄️ +2", "win");
+                }
                 if(settings.vib && tg.HapticFeedback) tg.HapticFeedback.impactOccurred('light');
                 if(mode==='mistake') solvedMistakes.push(q.q);
             } else {
-                if(btn) btn.classList.add('wrong'); if(allOptions[q.ans]) allOptions[q.ans].classList.add('correct');
-                comboStreak = 0; if(document.getElementById('main-q-box')) document.getElementById('main-q-box').classList.remove('combo-glow');
-                score -= 0; // NAYA: No negative marking (-0)
-                wrongCount++; showFloatingText(x, y, "0", "loss");
-                if(settings.sound) sfxErr.play(); if(settings.vib && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('error');
+                if(btn) btn.classList.add('wrong');
+                if(allOptions[q.ans]) allOptions[q.ans].classList.add('correct');
+                comboStreak = 0;
+                if(document.getElementById('main-q-box')) document.getElementById('main-q-box').classList.remove('combo-glow');
+                setFrostOverdrive(false);
+                wrongCount++;
+                showFloatingText(x, y, "0", "loss");
+                if(settings.sound) sfxErr.play();
+                if(settings.vib && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('error');
                 if(mode!=='mistake' && i !== -1) mistakes.push(q);
             }
 
@@ -712,52 +1300,130 @@
         }
 
         function skipQuestion() {
-            clearInterval(tInt); comboStreak = 0; if(document.getElementById('main-q-box')) document.getElementById('main-q-box').classList.remove('combo-glow');
+            clearInterval(tInt); comboStreak = 0;
+            if(document.getElementById('main-q-box')) document.getElementById('main-q-box').classList.remove('combo-glow');
+            setFrostOverdrive(false);
             let q = questions[curr]; reviewData[curr] = { q: q.q, opts: q.opts, ans: q.ans, user_ans: -1 }; curr++; loadQ();
+        }
+
+        // ==========================================
+        // 🚩 REPORT WRONG QUESTION MODAL
+        // ==========================================
+        function openReportModal() {
+            if(!questions[curr]) return;
+            timerWasRunning = (reviewData[curr] && reviewData[curr].user_ans === null && mode !== 'unlimited');
+            if(timerWasRunning) clearInterval(tInt);
+            document.getElementById('report-modal').style.display = 'flex';
+        }
+
+        function closeReportModal() {
+            document.getElementById('report-modal').style.display = 'none';
+            if(timerWasRunning && timer > 0) {
+                tInt = setInterval(updateTimer, 1000);
+            }
+            timerWasRunning = false;
+        }
+
+        function submitReport(reason) {
+            const q = questions[curr];
+            closeReportModal();
+            if(!q) return;
+
+            fetch('/api/report', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    uid: user.id,
+                    name: user.first_name,
+                    question: q.q,
+                    opts: q.opts,
+                    ans: q.ans,
+                    reason: reason,
+                    path: mode === 'mistake' ? ['Mistakes Review'] : path.concat(selChaps)
+                })
+            })
+            .then(r => r.json())
+            .then(d => {
+                if(d.status === 'ok') {
+                    showToast('✅', 'REPORT SENT!', 'Admin has been notified about this question.');
+                } else {
+                    tg.showAlert("Failed to send report.");
+                }
+            })
+            .catch(() => tg.showAlert("Network error sending report."));
         }
         
         function finishQuiz() {
-            clearInterval(tInt); endTime = new Date(); let duration = Math.round((endTime - startTime) / 1000);
+            clearInterval(tInt);
+            setFrostOverdrive(false);
+            endTime = new Date(); let duration = Math.round((endTime - startTime) / 1000);
             let attempted = 0;
             reviewData.forEach((r, i) => { 
                 if(!r || r.user_ans === null) { reviewData[i] = { q: questions[i].q, opts: questions[i].opts, ans: questions[i].ans, user_ans: -1 }; } 
                 else if(r.user_ans !== -1) { attempted++; }
             });
-            let correct = attempted - wrongCount; let acc = attempted > 0 ? Math.round((correct / attempted) * 100) : 0;
+            let correct = Math.max(0, attempted - wrongCount);
+            let acc = attempted > 0 ? Math.round((correct / attempted) * 100) : 0;
             switchTheme('home'); document.getElementById('game-screen').style.display='none'; document.getElementById('result-screen').style.display='flex';
             document.getElementById('final-score').innerText = score > 0 ? "+" + score : score;
             document.getElementById('res-acc').innerText = acc + "%"; document.getElementById('res-wrong').innerText = wrongCount;
             document.getElementById('res-time').innerText = duration + "s"; document.getElementById('res-total').innerText = questions.length;
-            selChaps = []; sync(score);
+            selChaps = [];
+
+            sync(score, {
+                completed: true,
+                correct: correct,
+                wrong: wrongCount,
+                total: questions.length
+            });
             let dock = document.querySelector('.dock-container'); if(dock) dock.style.display = 'none';
         }
 
         function loadLb(filter, btn) {
-            if(btn) { document.querySelectorAll('.lb-tab').forEach(t=>{ t.classList.remove('active'); }); btn.classList.add('active'); }
-            document.getElementById('lb-list').innerHTML = '<div style="text-align:center; color:#555;">Fetching ranks...</div>'; document.getElementById('podium-area').innerHTML = ''; 
+            if(btn) { document.querySelectorAll('#lb-screen .lb-tab').forEach(t=>{ t.classList.remove('active'); }); btn.classList.add('active'); }
+            document.getElementById('lb-list').innerHTML = '<div style="text-align:center; color:#94a3b8;">❄️ Fetching frost ranks...</div>'; document.getElementById('podium-area').innerHTML = ''; 
             fetch(`/api/leaderboard/${filter}?uid=${user.id}`).then(r=>r.json()).then(d=>{
+                if(d.maintenance) { handleMaintenanceState(true, d.message, false); return; }
                 let list = document.getElementById('lb-list'); let podium = document.getElementById('podium-area');
                 list.innerHTML=''; podium.innerHTML='';
                 let top3 = d.top.slice(0, 3); let rest = d.top.slice(3); let html = '';
                 const makeCard = (u, rank) => {
                     if(!u) return ''; let pic = "https://cdn-icons-png.flaticon.com/512/3135/3135715.png"; 
-                    return `<div class="podium-item rank-${rank}-box">${rank === 1 ? '<div class="crown">👑</div>' : ''}<div class="p-avatar-box"><img class="p-img" src="${pic}"><div class="p-badge">${rank}</div></div><div class="p-name">${u.name}</div><div class="p-score">${u.score}</div></div>`;
+                    return `<div class="podium-item rank-${rank}-box">
+                        ${rank === 1 ? '<div class="crown">👑</div>' : ''}
+                        <div class="p-avatar-box"><img class="p-img" src="${pic}"><div class="p-badge">${rank}</div></div>
+                        <div class="p-pedestal">
+                            <div class="p-name">${u.name}</div>
+                            <div class="p-score">${u.score}</div>
+                        </div>
+                    </div>`;
                 };
                 if(top3[1]) html += makeCard(top3[1], 2); if(top3[0]) html += makeCard(top3[0], 1); if(top3[2]) html += makeCard(top3[2], 3); podium.innerHTML = html;
                 rest.forEach(u => {
-                    let div = document.createElement('div'); div.className = `rank-card`; div.style.color = '#aaa';
-                    div.innerHTML = `<span style="font-weight:600; width:30px;">#${u.rank}</span><span style="flex:1; margin-left:10px;">${u.name}</span><span style="font-family:'Orbitron'; font-weight:bold; color:var(--primary);">${u.score}</span>`;
+                    let div = document.createElement('div'); div.className = `rank-card`; div.style.color = '#cbd5e1';
+                    div.innerHTML = `<span style="font-weight:700; width:34px; color:var(--primary-bright);">#${u.rank}</span><span style="flex:1; margin-left:8px;">${u.name}</span><span style="font-family:'Orbitron'; font-weight:bold; color:var(--primary-bright);">${u.score}</span>`;
                     list.appendChild(div);
                 });
-                if(d.top.length === 0) { list.innerHTML = '<div style="text-align:center; margin-top:20px; color:#666;">No data yet!</div>'; }
+                if(d.top.length === 0) { list.innerHTML = '<div style="text-align:center; margin-top:20px; color:#64748b;">No data yet!</div>'; }
             });
         }
 
-        function saveSet() { settings.sound = document.getElementById('tog-sound').checked; settings.vib = document.getElementById('tog-vib').checked; localStorage.setItem('bseb_set', JSON.stringify(settings)); }
+        function saveSet() {
+            settings.sound = document.getElementById('tog-sound').checked;
+            settings.vib = document.getElementById('tog-vib').checked;
+            settings.snow = document.getElementById('tog-snow').checked;
+            localStorage.setItem('bseb_set', JSON.stringify(settings));
+            applySnowSetting();
+        }
+
         function deleteItem(target) {
             if(!confirm(`Delete "${target}"?`)) return;
             fetch('/api/admin/delete', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({uid: user.id, path: path, target: target}) })
-            .then(r=>r.json()).then(d=>{ if(d.status) renderFolder(); else tg.showAlert(d.error); });
+            .then(r=>r.json()).then(d=>{
+                if(d.status) {
+                    fetch(`/api/get_data?lang=en&uid=${user.id}`).then(r=>r.json()).then(data => { fullData = data; renderFolder(); });
+                } else tg.showAlert(d.error);
+            });
         }
 
         function showReview() {
@@ -776,16 +1442,16 @@
                 if(!item) return false; if (filterType === 'all') return true; if (filterType === 'correct') return item.user_ans === item.ans;
                 if (filterType === 'skipped') return item.user_ans === -1; if (filterType === 'incorrect') return item.user_ans !== item.ans && item.user_ans !== -1; return true;
             });
-            if(filteredData.length === 0) { list.innerHTML = '<div style="text-align:center; color:#666; margin-top:20px;">No questions found!</div>'; return; }
+            if(filteredData.length === 0) { list.innerHTML = '<div style="text-align:center; color:#64748b; margin-top:20px;">No questions found!</div>'; return; }
             filteredData.forEach((item) => {
-                let div = document.createElement('div'); div.className = 'q-container'; div.style.marginBottom = '15px'; div.style.padding = '15px';
+                let div = document.createElement('div'); div.className = 'q-container'; div.style.marginBottom = '15px'; div.style.padding = '16px';
                 let originalIndex = reviewData.indexOf(item) + 1;
-                let html = `<div style="font-weight:bold; margin-bottom:10px; font-size:0.95rem;">Q${originalIndex}: ${item.q}</div>`;
+                let html = `<div style="font-weight:bold; margin-bottom:10px; font-size:0.95rem; color:#f0f9ff;">Q${originalIndex}: ${item.q}</div>`;
                 item.opts.forEach((opt, optIdx) => {
-                    let color = '#ddd'; let bg = 'rgba(255,255,255,0.03)'; let border = '1px solid rgba(255,255,255,0.08)';
-                    if (optIdx === item.ans) { color = '#22c55e'; bg = 'rgba(34, 197, 94, 0.1)'; border = '1px solid #22c55e'; } 
-                    else if (optIdx === item.user_ans && item.user_ans !== item.ans) { color = 'var(--danger)'; bg = 'rgba(239, 68, 68, 0.1)'; border = '1px solid var(--danger)'; }
-                    html += `<div style="padding:10px; margin-bottom:5px; border-radius:8px; background:${bg}; border:${border}; color:${color}; font-size:0.85rem;">${opt}</div>`;
+                    let color = '#cbd5e1'; let bg = 'rgba(12, 28, 54, 0.45)'; let border = '1px solid rgba(125, 211, 252, 0.14)';
+                    if (optIdx === item.ans) { color = '#6ee7b7'; bg = 'rgba(52, 211, 153, 0.14)'; border = '1px solid #34d399'; } 
+                    else if (optIdx === item.user_ans && item.user_ans !== item.ans) { color = '#fda4af'; bg = 'rgba(251, 113, 133, 0.14)'; border = '1px solid #fb7185'; }
+                    html += `<div style="padding:10px; margin-bottom:6px; border-radius:10px; background:${bg}; border:${border}; color:${color}; font-size:0.86rem;">${opt}</div>`;
                 });
                 if(item.user_ans === -1) { html += `<div style="margin-top:10px; color:var(--gold); font-size:0.8rem; font-weight:bold; text-align:center;">⚠️ SKIPPED</div>`; }
                 div.innerHTML = html; list.appendChild(div);
