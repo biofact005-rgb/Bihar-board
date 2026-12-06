@@ -6,7 +6,8 @@ import random, string
 from flask_cors import CORS
 import threading, os, time
 import json
-from datetime import datetime
+import html
+from datetime import datetime, timedelta
 from fpdf import FPDF
 import urllib.request 
 import tempfile
@@ -31,31 +32,90 @@ CHANNEL_USERNAME = "@errorkids"
 CHANNEL_LINK = "https://t.me/errorkids"
 CHANNEL_LINK1 = "https://t.me/+H3-K7T29hVdhYzY1"
 
+DEFAULT_MAINT_MSG = "❄️ BSEB Quiz Pro is currently undergoing a frosty upgrade! We'll be back online very soon."
+
 bot = telebot.TeleBot(BOT_TOKEN)
 app = Flask(__name__)
 CORS(app)
 app.config['SECRET_KEY'] = 'secret!'
 socketio = SocketIO(app, cors_allowed_origins="*")
 
-# database 
+# ==========================================
+# 🗄️ DATABASE (MongoDB)
+# ==========================================
 from pymongo import MongoClient
 MONGO_URI = os.environ.get("MONGO_URI") 
 client = MongoClient(MONGO_URI)
 db = client['bseb_quiz_db']
 db_collection = db['app_data']
 
+def ensure_db_defaults(data):
+    if not isinstance(data, dict):
+        data = {}
+    data.setdefault("users", {})
+    data.setdefault("questions", [])
+    data.setdefault("logs", [])
+    data.setdefault("settings", {})
+    data["settings"].setdefault("maintenance", False)
+    data["settings"].setdefault("maintenance_msg", DEFAULT_MAINT_MSG)
+    return data
+
 def load_db():
     try:
         doc = db_collection.find_one({"_id": "main_data"})
-        if doc and "data" in doc: return doc["data"]
-        return {"users": {}, "questions": [], "logs": []}
-    except Exception: return {"users": {}, "questions": [], "logs": []}
+        if doc and "data" in doc:
+            return ensure_db_defaults(doc["data"])
+        return ensure_db_defaults({})
+    except Exception:
+        return ensure_db_defaults({})
 
-def save_db(db_data):
-    try: db_collection.update_one({"_id": "main_data"}, {"$set": {"data": db_data}}, upsert=True)
-    except Exception as e: print(f"DB Save Error: {e}")
+def save_db(data):
+    try:
+        db_collection.update_one({"_id": "main_data"}, {"$set": {"data": data}}, upsert=True)
+    except Exception as e:
+        print(f"DB Save Error: {e}")
 
 db_data = load_db()
+
+# ==========================================
+# 🛠️ MAINTENANCE & TIMEZONE HELPERS
+# ==========================================
+tz = pytz.timezone('Asia/Kolkata')
+waiting_for_maint_msg = set()
+
+def is_admin(uid):
+    return str(uid) == str(ADMIN_ID)
+
+def is_maintenance():
+    return bool(db_data.get('settings', {}).get('maintenance', False))
+
+def get_maintenance_msg():
+    return db_data.get('settings', {}).get('maintenance_msg', DEFAULT_MAINT_MSG)
+
+def get_ist_today():
+    return datetime.now(tz).strftime('%Y-%m-%d')
+
+def get_ist_yesterday():
+    return (datetime.now(tz) - timedelta(days=1)).strftime('%Y-%m-%d')
+
+def get_maint_panel():
+    status = is_maintenance()
+    reason = html.escape(get_maintenance_msg())
+    markup = InlineKeyboardMarkup()
+    if status:
+        markup.add(InlineKeyboardButton("🟢 Turn Maintenance OFF (Go Live)", callback_data="maint_off", style="success"))
+    else:
+        markup.add(InlineKeyboardButton("🔴 Turn Maintenance ON", callback_data="maint_on", style="danger"))
+    markup.add(InlineKeyboardButton("✏️ Change Maintenance Message", callback_data="maint_edit_msg", style="primary"))
+    
+    status_txt = "🔴 <b>ACTIVE (Locked for Users)</b>" if status else "🟢 <b>OFF (Bot is Live)</b>"
+    text = (
+        f"🛠️ <b>MAINTENANCE CONTROL PANEL</b>\n\n"
+        f"📡 <b>Status:</b> {status_txt}\n"
+        f"💬 <b>Message:</b> <i>{reason}</i>\n\n"
+        f"<i>Note: Admin ({ADMIN_ID}) bypasses maintenance automatically.</i>"
+    )
+    return text, markup
 
 # ==========================================
 # ⏰ BACKGROUND SCHEDULER TASKS 
@@ -64,6 +124,9 @@ last_poll_msg_id = None
 
 def post_random_group_question():
     global last_poll_msg_id
+    if is_maintenance():
+        return
+
     if last_poll_msg_id:
         try: bot.delete_message(GROUP_ID, last_poll_msg_id)
         except Exception: pass
@@ -76,7 +139,6 @@ def post_random_group_question():
     if not en_questions: return
     q = random.choice(en_questions)
     
-    # Text length sanitizer for background tasks
     q_text = "🎯 𝗕𝗦𝗘𝗕 𝗗𝗮𝗶𝗹𝘆 𝗣𝗿𝗮𝗰𝘁𝗶𝗰𝗲:\n\n" + q['q']
     if len(q_text) > 300: q_text = q_text[:295] + "..."
     
@@ -106,13 +168,14 @@ def announce_daily_leaderboard():
 
     msg = "🏆 <b>BSEB QUIZ PRO - TODAY'S TOPPERS</b> 🏆\n\n"
     medals = ["🥇", "🥈", "🥉"]
-    for i, user in enumerate(top_3): msg += f"{medals[i]} <b>{user[1]['name']}</b> - <i>{user[1]['score']} Points</i>\n"
+    for i, user in enumerate(top_3):
+        safe_name = html.escape(str(user[1]['name']))
+        msg += f"{medals[i]} <b>{safe_name}</b> - <i>{user[1]['score']} Points</i>\n"
     msg += f"\n🤖 <b>Apna rank badhane ke liye Test dein:</b> {BOT_USERNAME}"
     
     try: bot.send_message(GROUP_ID, msg, parse_mode="HTML")
     except Exception as e: print("Leaderboard Error:", e)
 
-tz = pytz.timezone('Asia/Kolkata')
 scheduler = BackgroundScheduler(timezone=tz)
 scheduler.add_job(post_random_group_question, 'interval', minutes=5)
 scheduler.add_job(announce_daily_leaderboard, 'cron', hour=0, minute=0)
@@ -151,6 +214,73 @@ def parse_txt_file(content):
                     if 0 <= ans <= 3: questions.append({"q": parts[0], "opts": parts[1:5], "ans": ans})
                 except: pass
     return meta, questions
+
+# ==========================================
+# 🛠️ ADMIN MAINTENANCE HANDLERS
+# ==========================================
+@bot.message_handler(commands=['maintenance'])
+def maintenance_command(m):
+    if not is_admin(m.from_user.id):
+        return
+    parts = m.text.split(maxsplit=2)
+    if len(parts) >= 2:
+        cmd = parts[1].lower()
+        if cmd == 'on':
+            db_data['settings']['maintenance'] = True
+            if len(parts) == 3 and parts[2].strip():
+                db_data['settings']['maintenance_msg'] = parts[2].strip()
+            save_db(db_data)
+            bot.reply_to(m, f"🔴 <b>Maintenance Mode TURNED ON!</b>\n\n💬 Message: <i>{html.escape(get_maintenance_msg())}</i>", parse_mode="HTML")
+            return
+        elif cmd == 'off':
+            db_data['settings']['maintenance'] = False
+            save_db(db_data)
+            bot.reply_to(m, "🟢 <b>Maintenance Mode TURNED OFF!</b>\nBot & WebApp are now live for everyone.", parse_mode="HTML")
+            return
+        elif cmd == 'msg' and len(parts) == 3:
+            db_data['settings']['maintenance_msg'] = parts[2].strip()
+            save_db(db_data)
+            bot.reply_to(m, f"✅ <b>Maintenance Message Updated!</b>\n\n<i>{html.escape(get_maintenance_msg())}</i>", parse_mode="HTML")
+            return
+
+    text, markup = get_maint_panel()
+    bot.send_message(m.chat.id, text, reply_markup=markup, parse_mode="HTML")
+
+@bot.callback_query_handler(func=lambda call: call.data.startswith("maint_"))
+def handle_maint_callbacks(call):
+    if not is_admin(call.from_user.id):
+        return bot.answer_callback_query(call.id, "⛔ Admin Only!", show_alert=True)
+
+    if call.data == "maint_on":
+        db_data['settings']['maintenance'] = True
+        save_db(db_data)
+        bot.answer_callback_query(call.id, "🔴 Maintenance Turned ON!")
+        text, markup = get_maint_panel()
+        bot.edit_message_text(text, call.message.chat.id, call.message.message_id, reply_markup=markup, parse_mode="HTML")
+
+    elif call.data == "maint_off":
+        db_data['settings']['maintenance'] = False
+        save_db(db_data)
+        bot.answer_callback_query(call.id, "🟢 Maintenance Turned OFF!")
+        text, markup = get_maint_panel()
+        bot.edit_message_text(text, call.message.chat.id, call.message.message_id, reply_markup=markup, parse_mode="HTML")
+
+    elif call.data == "maint_edit_msg":
+        waiting_for_maint_msg.add(str(call.from_user.id))
+        bot.answer_callback_query(call.id, "Send new maintenance message!")
+        bot.send_message(call.message.chat.id, "✏️ <b>Send the new Maintenance Message now:</b>\n<i>(Send /cancel to abort)</i>", parse_mode="HTML")
+
+@bot.message_handler(func=lambda m: str(m.from_user.id) in waiting_for_maint_msg and m.chat.type == 'private')
+def receive_maint_msg(m):
+    uid = str(m.from_user.id)
+    waiting_for_maint_msg.discard(uid)
+    if m.text and m.text.strip().lower() == '/cancel':
+        return bot.reply_to(m, "❌ Cancelled.")
+    if m.text and m.text.strip():
+        db_data['settings']['maintenance_msg'] = m.text.strip()
+        save_db(db_data)
+        text, markup = get_maint_panel()
+        bot.send_message(m.chat.id, f"✅ Message Updated!\n\n{text}", reply_markup=markup, parse_mode="HTML")
 
 # ==========================================
 # 👥 ADVANCED GROUP QUIZ ENGINE (FOLDER STRUCTURE)
@@ -206,12 +336,15 @@ def get_count_buttons(total_qs):
 
 @bot.message_handler(commands=['quiz'])
 def setup_group_quiz(m):
+    if is_maintenance() and not is_admin(m.from_user.id):
+        return bot.reply_to(m, f"❄️ <b>UNDER MAINTENANCE</b> ❄️\n\n{html.escape(get_maintenance_msg())}", parse_mode="HTML")
+
     if m.chat.type not in ['group', 'supergroup']:
         return bot.reply_to(m, "⚠️ This command is only for Groups. Use the Menu to play in private chat.")
     try:
         member = bot.get_chat_member(m.chat.id, m.from_user.id)
-        if member.status not in ['administrator', 'creator'] and str(m.from_user.id) != str(ADMIN_ID):
-            return bot.reply_to(m, "⚠️ **Only Group Admins can start a quiz!**", parse_mode="HTML")
+        if member.status not in ['administrator', 'creator'] and not is_admin(m.from_user.id):
+            return bot.reply_to(m, "⚠️ <b>Only Group Admins can start a quiz!</b>", parse_mode="HTML")
     except: pass
 
     if m.chat.id in active_group_quizzes:
@@ -252,10 +385,10 @@ def show_nav_menu(chat_id, message_id=None, is_new=False):
         markup.add(InlineKeyboardButton("🔙 Back", callback_data="gq_action_back", style="success"))
         
     path_str = " ➔ ".join(session['nav_path']) if session['nav_path'] else "Root Directory"
-    text = f"⚙️ <b>GROUP QUIZ SETUP</b>\n\n📂 <b>Path:</b> <code>{path_str}</code>\n<i>Choose a folder to open:</i>", 
+    text = f"⚙️ <b>GROUP QUIZ SETUP</b>\n\n📂 <b>Path:</b> <code>{path_str}</code>\n<i>Choose a folder to open:</i>"
     
-    if is_new: bot.send_message(chat_id, text[0], reply_markup=markup, parse_mode="HTML")
-    else: bot.edit_message_text(text[0], chat_id, message_id, reply_markup=markup, parse_mode="HTML")
+    if is_new: bot.send_message(chat_id, text, reply_markup=markup, parse_mode="HTML")
+    else: bot.edit_message_text(text, chat_id, message_id, reply_markup=markup, parse_mode="HTML")
 
 def show_count_menu(chat_id, message_id):
     session = group_setup_sessions[chat_id]
@@ -360,15 +493,13 @@ def send_next_group_question(chat_id):
 
     q = quiz['questions'][idx]
     
-    # ⚠️ FIX: Text length sanitizer
     q_text = f"📝 Question {idx + 1}/{len(quiz['questions'])}\n\n{q['q']}"
     if len(q_text) > 300: q_text = q_text[:295] + "..."
 
-    # ⚠️ FIX: Options Length & Empty Option Sanitizer
     safe_opts = []
     for opt in q['opts']:
         opt_str = str(opt).strip()
-        if not opt_str: opt_str = "-" # Fallback if option is somehow blank
+        if not opt_str: opt_str = "-"
         if len(opt_str) > 100: opt_str = opt_str[:97] + "..."
         safe_opts.append(opt_str)
 
@@ -378,7 +509,7 @@ def send_next_group_question(chat_id):
         quiz['current_idx'] += 1
         threading.Timer(quiz['timer'] + 2.0, send_next_group_question, args=[chat_id]).start()
     except Exception as e:
-        print(f"POLL SEND ERROR in Group {chat_id}: {e}") # Isse backend me exact error aayega
+        print(f"POLL SEND ERROR in Group {chat_id}: {e}")
         bot.send_message(chat_id, f"❌ Error sending a specific question (Probably too long). Ending quiz prematurely to save progress.")
         finish_group_quiz(chat_id)
 
@@ -400,7 +531,7 @@ def stop_group_quiz(m):
     if m.chat.type in ['group', 'supergroup']:
         try:
             member = bot.get_chat_member(m.chat.id, m.from_user.id)
-            if member.status in ['administrator', 'creator'] or str(m.from_user.id) == str(ADMIN_ID):
+            if member.status in ['administrator', 'creator'] or is_admin(m.from_user.id):
                 if m.chat.id in active_group_quizzes:
                     bot.reply_to(m, "🛑 Admin stopped the quiz! Calculating final scores...")
                     finish_group_quiz(m.chat.id)
@@ -431,14 +562,13 @@ def finish_group_quiz(chat_id):
         print(f"Leaderboard send error: {e}")
         bot.send_message(chat_id, "🏁 Quiz finished! (Leaderboard display error).")
 
-# ============================
+# ==========================================
 # 🤖 BOT HANDLERS (Private Chat)
 # ==========================================
-
 def send_welcome_menu(chat_id, first_name, user_id, lang):
     markup = InlineKeyboardMarkup()
     app_url = f"{WEB_APP_URL}?lang={lang}"
-    btn_text = "🧬 अभ्यास शुरू करें 🧬" if lang == 'hi' else "🧬 START 🧬"
+    btn_text = "🧬 अभ्यास शुरू करें 🧬" if lang == 'hi' else "❄️ START WINTER EDITION ❄️"
     markup.add(InlineKeyboardButton(btn_text, web_app=WebAppInfo(url=app_url), style="success"))
     markup.add(InlineKeyboardButton("➕ Add Bot to Your Group", url=f"https://t.me/{CLEAN_BOT_USERNAME}?startgroup=true", style="success"))
     markup.row(InlineKeyboardButton("📢 STUDY MATERIAL", url=CHANNEL_LINK1, style="primary"), InlineKeyboardButton("👨‍⚕️ Help Center", url="https://t.me/errorkidk", style="primary"))
@@ -450,7 +580,17 @@ def send_welcome_menu(chat_id, first_name, user_id, lang):
         media = photos.photos[0][-1].file_id if photos.total_count > 0 else "https://cdn-icons-png.flaticon.com/512/3135/3135715.png"
     except Exception: media = "https://cdn-icons-png.flaticon.com/512/3135/3135715.png"
 
-    caption = f"🏆 <b>BSEB QUIZ PRO 🧾</b> 🏆\n\n<blockquote>👤 <b>User:</b> {first_name}\n🆔 <b>ID:</b> <code>{user_id}</code>\n👑 <b>Status:</b> Premium Access\n🌐 <b>Medium:</b> {'Hindi' if lang == 'hi' else 'English'}</blockquote>\n<blockquote>💬 <b> BOT LIVE. </b>\nClick below to start our mini app.</blockquote>"
+    admin_banner = "\n⚠️ <b>[ADMIN NOTICE: Maintenance Mode is ON]</b>" if (is_admin(user_id) and is_maintenance()) else ""
+    safe_name = html.escape(str(first_name))
+    caption = (
+        f"❄️ <b>BSEB QUIZ PRO 🧾</b> ❄️\n\n"
+        f"<blockquote>👤 <b>User:</b> {safe_name}\n"
+        f"🆔 <b>ID:</b> <code>{user_id}</code>\n"
+        f"👑 <b>Status:</b> Premium Access\n"
+        f"🌐 <b>Medium:</b> {'Hindi' if lang == 'hi' else 'English'}</blockquote>\n"
+        f"<blockquote>💬 <b>BOT LIVE.</b>\nClick below to launch the mini app.</blockquote>"
+        f"{admin_banner}"
+    )
     try: bot.send_photo(chat_id, photo=media, caption=caption, reply_markup=markup, parse_mode="HTML")
     except: bot.send_message(chat_id, caption, reply_markup=markup, parse_mode="HTML")
 
@@ -458,6 +598,15 @@ def send_welcome_menu(chat_id, first_name, user_id, lang):
 def start(m):
     if m.chat.type != 'private': return 
     uid = str(m.from_user.id)
+
+    if is_maintenance() and not is_admin(uid):
+        bot.send_message(
+            m.chat.id,
+            f"❄️ <b>UNDER MAINTENANCE</b> ❄️\n\n<blockquote>{html.escape(get_maintenance_msg())}</blockquote>\n\n⏳ <i>Please check back in a little while!</i>",
+            parse_mode="HTML"
+        )
+        return
+
     if not check_membership(int(uid)):
         markup = InlineKeyboardMarkup()
         markup.add(InlineKeyboardButton("📢 Join Channel (यहाँ जुड़ें)", url=CHANNEL_LINK, style="primary"))
@@ -477,10 +626,13 @@ def start(m):
 
 @bot.callback_query_handler(func=lambda call: call.data.startswith("lang_"))
 def set_language(call):
+    if is_maintenance() and not is_admin(call.from_user.id):
+        return bot.answer_callback_query(call.id, "❄️ Bot is under maintenance!", show_alert=True)
     bot.answer_callback_query(call.id, "Language Updated!")
     uid = str(call.from_user.id)
     lang = call.data.split("_")[1] 
-    if uid not in db_data['users']: db_data['users'][uid] = {"_id": uid, "name": call.from_user.first_name, "xp": 0, "mistakes": []}
+    if uid not in db_data['users']:
+        db_data['users'][uid] = {"_id": uid, "name": call.from_user.first_name, "xp": 0, "mistakes": []}
     db_data['users'][uid]['medium'] = lang
     save_db(db_data)
     bot.delete_message(call.message.chat.id, call.message.message_id)
@@ -488,6 +640,8 @@ def set_language(call):
 
 @bot.callback_query_handler(func=lambda call: call.data == "show_lang_menu")
 def show_lang_menu_callback(call):
+    if is_maintenance() and not is_admin(call.from_user.id):
+        return bot.answer_callback_query(call.id, "❄️ Bot is under maintenance!", show_alert=True)
     bot.answer_callback_query(call.id)
     markup = InlineKeyboardMarkup()
     markup.add(InlineKeyboardButton("🇮🇳 Hindi Medium", callback_data="lang_hi", style="success"))
@@ -497,6 +651,8 @@ def show_lang_menu_callback(call):
 @bot.message_handler(commands=['language', 'settings'])
 def change_lang(m):
     if m.chat.type != 'private': return
+    if is_maintenance() and not is_admin(m.from_user.id):
+        return bot.send_message(m.chat.id, f"❄️ <b>UNDER MAINTENANCE</b> ❄️\n\n{html.escape(get_maintenance_msg())}", parse_mode="HTML")
     markup = InlineKeyboardMarkup()
     markup.add(InlineKeyboardButton("🇮🇳 Hindi Medium", callback_data="lang_hi", style="success"))
     markup.add(InlineKeyboardButton("🇬🇧 English Medium", callback_data="lang_en", style="primary"))
@@ -505,6 +661,8 @@ def change_lang(m):
 @bot.callback_query_handler(func=lambda call: call.data == "check_sub")
 def callback_check(call):
     uid = call.from_user.id
+    if is_maintenance() and not is_admin(uid):
+        return bot.answer_callback_query(call.id, "❄️ Bot is under maintenance!", show_alert=True)
     if check_membership(uid):
         bot.answer_callback_query(call.id, "✅ Verified!")
         bot.delete_message(call.message.chat.id, call.message.message_id)
@@ -513,8 +671,7 @@ def callback_check(call):
 
 @bot.message_handler(commands=['broadcast', 'backup'])
 def admin_commands(message):
-    uid = str(message.from_user.id)
-    if uid != str(ADMIN_ID): return 
+    if not is_admin(message.from_user.id): return 
     
     if message.text.startswith('/broadcast'):
         msg_text = message.text.split(maxsplit=1)
@@ -538,14 +695,16 @@ def admin_commands(message):
 
 @bot.message_handler(content_types=['document'])
 def handle_docs(message):
-    if str(message.from_user.id) != str(ADMIN_ID): return 
+    if not is_admin(message.from_user.id): return 
     try:
         file_info = bot.get_file(message.document.file_id)
         downloaded = bot.download_file(file_info.file_path)
         content = downloaded.decode('utf-8')
         
         if message.caption == '/restore' and message.document.file_name.endswith('.json'):
-            global db_data; db_data = json.loads(content); save_db(db_data)
+            global db_data
+            db_data = ensure_db_defaults(json.loads(content))
+            save_db(db_data)
             return bot.reply_to(message, "✅ <b>Restore Successful!</b>", parse_mode="HTML")
         
         meta, parsed_q = parse_txt_file(content)
@@ -563,8 +722,21 @@ def handle_docs(message):
 def index(): 
     return render_template('quiz_hi.html') if request.args.get('lang', 'en') == 'hi' else render_template('quiz_en.html')
 
+@app.route('/api/status')
+def api_status():
+    uid = request.args.get('uid', '')
+    return jsonify({
+        "maintenance": is_maintenance(),
+        "message": get_maintenance_msg(),
+        "is_admin": is_admin(uid)
+    })
+
 @app.route('/api/get_data')
 def get_data():
+    uid = request.args.get('uid', '')
+    if is_maintenance() and not is_admin(uid):
+        return jsonify({"maintenance": True, "message": get_maintenance_msg()})
+
     req_lang = request.args.get('lang', 'hi') 
     tree = {}
     for doc in db_data.get('questions', []):
@@ -581,7 +753,7 @@ def get_data():
 @app.route('/api/admin/delete', methods=['POST'])
 def delete_item():
     data = request.json
-    if str(data.get('uid')) != str(ADMIN_ID): return jsonify({"error": "Unauthorized"})
+    if not is_admin(data.get('uid')): return jsonify({"error": "Unauthorized"})
     target_path = data.get('path', []) + [data.get('target')]
     try:
         db_data['questions'] = [q for q in db_data.get('questions', []) if not (q.get('path', [])[:len(target_path)] == target_path)]
@@ -589,17 +761,96 @@ def delete_item():
         return jsonify({"status": "deleted"})
     except Exception as e: return jsonify({"error": str(e)})
 
+@app.route('/api/report', methods=['POST'])
+def report_question():
+    data = request.json or {}
+    uid = str(data.get('uid', 'Unknown'))
+    if is_maintenance() and not is_admin(uid):
+        return jsonify({"error": "Under Maintenance"}), 503
+
+    name = html.escape(str(data.get('name', 'Student')))
+    q_text = html.escape(str(data.get('question', 'N/A')))
+    opts = data.get('opts', [])
+    ans_idx = data.get('ans', -1)
+    reason = html.escape(str(data.get('reason', 'Not specified')))
+    path_str = html.escape(" ➔ ".join(data.get('path', [])) or "Unknown / Mistakes")
+
+    opts_formatted = ""
+    for i, opt in enumerate(opts):
+        mark = "✅ " if i == ans_idx else "• "
+        opts_formatted += f"{mark}{html.escape(str(opt))}\n"
+
+    report_msg = (
+        f"🚩 <b>QUESTION REPORTED!</b>\n\n"
+        f"👤 <b>By:</b> {name} (<code>{uid}</code>)\n"
+        f"📂 <b>Path:</b> <code>{path_str}</code>\n"
+        f"⚠️ <b>Reason:</b> <b>{reason}</b>\n\n"
+        f"❓ <b>Question:</b>\n<blockquote>{q_text}</blockquote>\n"
+        f"📋 <b>Options:</b>\n{opts_formatted}"
+    )
+
+    try:
+        bot.send_message(ADMIN_ID, report_msg, parse_mode="HTML")
+        return jsonify({"status": "ok"})
+    except Exception as e:
+        print(f"Report Send Error: {e}")
+        return jsonify({"error": "Failed to send report"}), 500
+
 @app.route('/api/user/sync', methods=['POST'])
 def sync_user():
-    data = request.json
-    uid, name = str(data.get('id')), data.get('name')
-    score_add, mistakes, solved = int(data.get('add_score', 0)), data.get('mistakes', []), data.get('solved', [])
+    data = request.json or {}
+    uid, name = str(data.get('id')), data.get('name', 'Student')
+
+    if is_maintenance() and not is_admin(uid):
+        return jsonify({"maintenance": True, "message": get_maintenance_msg()})
+
+    score_add = int(data.get('add_score', 0))
+    mistakes = data.get('mistakes', [])
+    solved = data.get('solved', [])
+    quiz_stats = data.get('quiz_stats') or {}
     
-    if uid not in db_data['users']: db_data['users'][uid] = {"_id": uid, "name": name, "xp": 0, "mistakes": []}
+    if uid not in db_data['users']:
+        db_data['users'][uid] = {
+            "_id": uid, "name": name, "xp": 0, "mistakes": [],
+            "streak": 0, "best_streak": 0, "last_active_date": "",
+            "stats": {"quizzes_played": 0, "total_correct": 0, "total_wrong": 0, "total_questions": 0}
+        }
     user = db_data['users'][uid]
-    user['xp'], user['name'] = max(0, user.get('xp', 0) + score_add), name 
+    user.setdefault("streak", 0)
+    user.setdefault("best_streak", 0)
+    user.setdefault("last_active_date", "")
+    user.setdefault("stats", {"quizzes_played": 0, "total_correct": 0, "total_wrong": 0, "total_questions": 0})
+
+    today = get_ist_today()
+    yesterday = get_ist_yesterday()
+    streak_updated = False
+    streak_bonus = 0
+
+    if user.get('last_active_date') != today:
+        if user.get('last_active_date') == yesterday:
+            user['streak'] = user.get('streak', 0) + 1
+        else:
+            user['streak'] = 1
+        user['last_active_date'] = today
+        if user['streak'] > user.get('best_streak', 0):
+            user['best_streak'] = user['streak']
+        streak_bonus = 50 if (user['streak'] % 7 == 0) else 10
+        user['xp'] = user.get('xp', 0) + streak_bonus
+        db_data['logs'].append({"uid": uid, "name": name, "score": streak_bonus, "ts": time.time()})
+        streak_updated = True
+
+    user['xp'] = max(0, user.get('xp', 0) + score_add)
+    user['name'] = name 
     
-    if score_add > 0: db_data['logs'].append({"uid": uid, "name": name, "score": score_add, "ts": time.time()})
+    if score_add > 0:
+        db_data['logs'].append({"uid": uid, "name": name, "score": score_add, "ts": time.time()})
+
+    if quiz_stats.get('completed'):
+        st = user['stats']
+        st['quizzes_played'] = st.get('quizzes_played', 0) + 1
+        st['total_correct'] = st.get('total_correct', 0) + int(quiz_stats.get('correct', 0))
+        st['total_wrong'] = st.get('total_wrong', 0) + int(quiz_stats.get('wrong', 0))
+        st['total_questions'] = st.get('total_questions', 0) + int(quiz_stats.get('total', 0))
     
     curr_mistakes = user.get('mistakes', [])
     exist = {m['q'] for m in curr_mistakes}
@@ -634,12 +885,41 @@ def sync_user():
             with open(file_name, 'rb') as f: bot.send_document(uid, f, caption="🚨 **Your Quiz Analytics**")
             os.remove(file_name) 
         except: pass
+
     stats = calculate_grade_stats(user['xp'])
-    return jsonify({"grade": f"Grade {stats['grade']}", "current_xp": stats['current_xp'], "req_xp": stats['req_xp'], "percent": stats['percent'], "mistake_count": len(curr_mistakes), "mistakes_list": curr_mistakes})
+    st = user['stats']
+    total_att = st.get('total_correct', 0) + st.get('total_wrong', 0)
+    overall_acc = round((st.get('total_correct', 0) / total_att) * 100) if total_att > 0 else 0
+
+    return jsonify({
+        "maintenance": is_maintenance(),
+        "maintenance_msg": get_maintenance_msg(),
+        "is_admin": is_admin(uid),
+        "grade": f"Grade {stats['grade']}",
+        "current_xp": stats['current_xp'],
+        "req_xp": stats['req_xp'],
+        "percent": stats['percent'],
+        "mistake_count": len(curr_mistakes),
+        "mistakes_list": curr_mistakes,
+        "streak": user.get('streak', 1),
+        "best_streak": user.get('best_streak', 1),
+        "streak_updated": streak_updated,
+        "streak_bonus": streak_bonus,
+        "stats": {
+            "quizzes_played": st.get('quizzes_played', 0),
+            "total_correct": st.get('total_correct', 0),
+            "total_wrong": st.get('total_wrong', 0),
+            "total_questions": st.get('total_questions', 0),
+            "accuracy": overall_acc
+        }
+    })
 
 @app.route('/api/leaderboard/<filter>')
 def leaderboard(filter):
-    uid_req = request.args.get('uid')
+    uid_req = request.args.get('uid', '')
+    if is_maintenance() and not is_admin(uid_req):
+        return jsonify({"maintenance": True, "message": get_maintenance_msg(), "top": [], "user": None})
+
     if filter == 'all':
         users_list = sorted(list(db_data['users'].values()), key=lambda x: x.get('xp', 0), reverse=True)
         top_100 = [{"rank": i+1, "name": u['name'], "score": u.get('xp', 0), "uid": u['_id']} for i, u in enumerate(users_list[:100])]
