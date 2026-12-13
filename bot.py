@@ -90,7 +90,7 @@ def has_devanagari(text):
 def is_english_path(path):
     if not path:
         return False
-    return not any(has_devanagari(p) for p in path)
+    return not has_devanagari(path[0])
 
 def is_admin(uid):
     return str(uid) == str(ADMIN_ID)
@@ -426,7 +426,7 @@ def build_quiz_tree(admin_lang='en'):
             
         path = doc.get('path', [])
         if not path: continue
-        # Strictly exclude Hindi/Devanagari folders (e.g. कक्षा 12) in English mode
+        # Strictly exclude Hindi medium root folder (e.g. कक्षा 12) while keeping Class 12 Hindi subject
         if admin_lang == 'en' and not is_english_path(path):
             continue
         
