@@ -84,6 +84,14 @@ tz = pytz.timezone('Asia/Kolkata')
 waiting_for_maint_msg = set()
 pending_battles = {}
 
+def has_devanagari(text):
+    return any('\u0900' <= ch <= '\u097f' for ch in str(text))
+
+def is_english_path(path):
+    if not path:
+        return False
+    return not any(has_devanagari(p) for p in path)
+
 def is_admin(uid):
     return str(uid) == str(ADMIN_ID)
 
@@ -155,11 +163,13 @@ def get_battle_topics_list(lang='en'):
     for doc in db_data.get('questions', []):
         if doc.get('medium', 'hi') != lang:
             continue
+        path = doc.get('path', [])
+        if lang == 'en' and not is_english_path(path):
+            continue
         qs = doc.get('data', [])
         if not qs:
             continue
         total_all += len(qs)
-        path = doc.get('path', [])
         if len(path) >= 2 and path[0].strip().lower() == 'class 12':
             subject = path[1].strip()
         elif len(path) >= 1:
@@ -177,13 +187,15 @@ def collect_battle_questions(topic='ALL', lang='en'):
     for doc in db_data.get('questions', []):
         if doc.get('medium', 'hi') != lang:
             continue
+        path = doc.get('path', [])
+        if lang == 'en' and not is_english_path(path):
+            continue
         qs = doc.get('data', [])
         if not qs:
             continue
         if topic == 'ALL':
             pool.extend(qs)
         else:
-            path = doc.get('path', [])
             if any(p.strip().lower() == topic.strip().lower() for p in path):
                 pool.extend(qs)
     return pool
@@ -414,6 +426,9 @@ def build_quiz_tree(admin_lang='en'):
             
         path = doc.get('path', [])
         if not path: continue
+        # Strictly exclude Hindi/Devanagari folders (e.g. कक्षा 12) in English mode
+        if admin_lang == 'en' and not is_english_path(path):
+            continue
         
         current = tree
         for raw_p in path:
@@ -467,17 +482,21 @@ def setup_group_quiz(m):
     if m.chat.id in active_group_quizzes:
         return bot.reply_to(m, "⚠️ A quiz is already running in this group! Stop it using /stopquiz")
 
-    # Always English Medium automatically
     admin_lang = 'en'
-
     tree = build_quiz_tree(admin_lang)
     if not tree: 
         return bot.reply_to(m, "❌ No English Medium questions available in database right now.")
 
+    # Auto-enter 'Class 12' directly if it's the only root folder
+    root_keys = sorted([k for k in tree.keys() if not k.startswith('_')])
+    start_path = [root_keys[0]] if (len(root_keys) == 1 and '_questions' not in tree[root_keys[0]]) else []
+
     group_setup_sessions[m.chat.id] = {
         "admin_id": m.from_user.id,
         "admin_lang": admin_lang,
-        "nav_path": [],
+        "nav_path": list(start_path),
+        "root_depth": len(start_path),
+        "from_mix": False,
         "selected_qs": [],
         "topic_name": ""
     }
@@ -485,6 +504,7 @@ def setup_group_quiz(m):
 
 def show_nav_menu(chat_id, message_id=None, is_new=False):
     session = group_setup_sessions[chat_id]
+    session['from_mix'] = False
     tree = build_quiz_tree('en')
     node = tree
     for p in session['nav_path']: node = node.get(p, {})
@@ -498,7 +518,8 @@ def show_nav_menu(chat_id, message_id=None, is_new=False):
     for idx, k in enumerate(keys):
         markup.add(InlineKeyboardButton(f"📁 {k}", callback_data=f"gq_nav_{idx}", style="primary"))
         
-    if len(session['nav_path']) > 0:
+    can_go_back = len(session['nav_path']) > session.get('root_depth', 0)
+    if can_go_back:
         markup.row(
             InlineKeyboardButton("🔙 Back", callback_data="gq_action_back", style="success"),
             InlineKeyboardButton("❌ Cancel", callback_data="gq_action_cancel", style="danger")
@@ -567,19 +588,23 @@ def handle_group_setup(call):
         if idx < len(keys):
             selected_folder = keys[idx]
             session['nav_path'].append(selected_folder)
+            session['from_mix'] = False
             
             new_node = node[selected_folder]
             sub_keys = [k for k in new_node.keys() if not k.startswith('_')]
             
             if not sub_keys and '_questions' in new_node:
                 session['selected_qs'] = new_node['_questions']
-                session['topic_name'] = selected_folder  # Clean topic name only
+                session['topic_name'] = selected_folder
                 show_count_menu(chat_id, call.message.message_id)
             else:
                 show_nav_menu(chat_id, call.message.message_id)
                 
     elif action == "gq_action_back":
-        if len(session['nav_path']) > 0:
+        if session.get('from_mix'):
+            session['from_mix'] = False
+            show_nav_menu(chat_id, call.message.message_id)
+        elif len(session['nav_path']) > session.get('root_depth', 0):
             session['nav_path'].pop()
             show_nav_menu(chat_id, call.message.message_id)
             
@@ -588,6 +613,7 @@ def handle_group_setup(call):
         node = tree
         for p in session['nav_path']: node = node.get(p, {})
         session['selected_qs'] = get_all_questions_from_node(node)
+        session['from_mix'] = True
         last_name = session['nav_path'][-1] if session['nav_path'] else "All Topics"
         session['topic_name'] = f"{last_name} (Mix)"
         show_count_menu(chat_id, call.message.message_id)
