@@ -296,12 +296,12 @@ def announce_daily_leaderboard():
         f"<i>📅 {date_str}  •  BSEB Quiz Pro</i>\n\n"
         f"🏆  <b>𝗧𝗢𝗗𝗔𝗬'𝗦 𝗖𝗛𝗔𝗠𝗣𝗜𝗢𝗡𝗦</b>\n\n"
         f"<blockquote>{ranks_block}</blockquote>\n\n"
-        f"🚀 <b>Apna rank badhane ke liye aaj hi test dein!</b>\n"
-        f"❄️ <i>Daily streak + 1v1 Frost Battle live now!</i>"
+        f"🚀 <b>Sharpen your prep and climb the daily leaderboard!</b>\n"
+        f"❄️ <i>1v1 Frost Battle & Practice Arena:</i> @{CLEAN_BOT_USERNAME}"
     )
 
     markup = InlineKeyboardMarkup()
-    markup.add(InlineKeyboardButton("⚡ Apna Rank Badhao (Start Test)", url=f"https://t.me/{CLEAN_BOT_USERNAME}?start=rank", style="success"))
+    markup.add(InlineKeyboardButton("🚀 Practice & Rank Up", url=f"https://t.me/{CLEAN_BOT_USERNAME}?start=rank", style="success"))
     
     try: bot.send_message(GROUP_ID, msg, reply_markup=markup, parse_mode="HTML")
     except Exception as e: print("Leaderboard Error:", e)
@@ -417,6 +417,10 @@ def receive_maint_msg(m):
 active_group_quizzes = {}
 group_setup_sessions = {}
 active_polls = {}
+group_quiz_lock = threading.Lock()
+
+MIN_READY_PLAYERS = 2
+AUTO_PAUSE_EMPTY_LIMIT = 3
 
 def build_quiz_tree(admin_lang='en'):
     tree = {}
@@ -480,14 +484,13 @@ def setup_group_quiz(m):
     except: pass
 
     if m.chat.id in active_group_quizzes:
-        return bot.reply_to(m, "⚠️ A quiz is already running in this group! Stop it using /stopquiz")
+        return bot.reply_to(m, "⚠️ A quiz is already active or waiting in this group! Stop it using /stopquiz")
 
     admin_lang = 'en'
     tree = build_quiz_tree(admin_lang)
     if not tree: 
         return bot.reply_to(m, "❌ No English Medium questions available in database right now.")
 
-    # Auto-enter 'Class 12' directly if it's the only root folder
     root_keys = sorted([k for k in tree.keys() if not k.startswith('_')])
     start_path = [root_keys[0]] if (len(root_keys) == 1 and '_questions' not in tree[root_keys[0]]) else []
 
@@ -632,8 +635,32 @@ def handle_group_setup(call):
 
     elif action.startswith("gq_time_"):
         session['time'] = int(action.split("_")[2])
-        bot.edit_message_text("🚀 <b>Preparing Quiz Engine...</b>", chat_id, call.message.message_id, parse_mode="HTML")
+        try: bot.delete_message(chat_id, call.message.message_id)
+        except: pass
         start_group_quiz(chat_id)
+
+def build_ready_lobby_ui(quiz):
+    ready_count = len(quiz['ready_users'])
+    safe_topic = html.escape(quiz['topic_name'])
+    total_q = len(quiz['questions'])
+
+    if ready_count == 0:
+        players_txt = "<i>Waiting for players to join...</i>"
+    else:
+        players_txt = "\n".join([f"• <b>{html.escape(name)}</b> ✅" for name in quiz['ready_users'].values()])
+
+    text = (
+        f"📣  <b>𝗚𝗥𝗢𝗨𝗣 𝗤𝗨𝗜𝗭 𝗟𝗢𝗕𝗕𝗬</b>  📣\n\n"
+        f"<blockquote>📘 <b>Topic:</b> {safe_topic}\n"
+        f"📝 <b>Questions:</b> {total_q}   •   ⏱ <b>Timer:</b> {quiz['timer']}s / Q</blockquote>\n\n"
+        f"👥 <b>Ready Players ({ready_count}/{MIN_READY_PLAYERS} min):</b>\n"
+        f"{players_txt}\n\n"
+        f"⚡ <i>The quiz will start automatically once {MIN_READY_PLAYERS} players are ready!</i>"
+    )
+    markup = InlineKeyboardMarkup()
+    markup.add(InlineKeyboardButton(f"✅ I am Ready ({ready_count}/{MIN_READY_PLAYERS})", callback_data="gql_ready", style="success"))
+    markup.add(InlineKeyboardButton("❌ Cancel Quiz", callback_data="gql_cancel", style="danger"))
+    return text, markup
 
 def start_group_quiz(chat_id):
     session = group_setup_sessions.pop(chat_id, None)
@@ -643,32 +670,168 @@ def start_group_quiz(chat_id):
     random.shuffle(selected_qs)
     final_qs = selected_qs[:session['count']]
 
-    active_group_quizzes[chat_id] = {
-        "questions": final_qs, "current_idx": 0, "timer": session['time'], "scores": {}, "topic_name": session['topic_name']
+    quiz = {
+        "questions": final_qs,
+        "current_idx": 0,
+        "last_sent_idx": -1,
+        "timer": session['time'],
+        "scores": {},
+        "topic_name": session['topic_name'],
+        "admin_id": session['admin_id'],
+        "status": "waiting_ready",
+        "ready_users": {},
+        "consec_empty": 0,
+        "current_poll_votes": 0,
+        "run_token": 1
     }
 
-    msg = (
-        f"📣  <b>𝗚𝗥𝗢𝗨𝗣 𝗤𝗨𝗜𝗭 𝗦𝗧𝗔𝗥𝗧𝗜𝗡𝗚</b>  📣\n\n"
-        f"<blockquote>📘 <b>Topic:</b> {html.escape(session['topic_name'])}\n"
-        f"📝 <b>Questions:</b> {len(final_qs)}\n"
-        f"⏱ <b>Timer:</b> {session['time']}s / Q</blockquote>\n\n"
-        f"⚡ <i>Get ready! First question dropping in 3 seconds...</i>"
-    )
-    bot.send_message(chat_id, msg, parse_mode="HTML")
-    
-    threading.Timer(3.0, send_next_group_question, args=[chat_id]).start()
+    with group_quiz_lock:
+        active_group_quizzes[chat_id] = quiz
 
-def send_next_group_question(chat_id):
-    if chat_id not in active_group_quizzes: return
-    quiz = active_group_quizzes[chat_id]
-    idx = quiz['current_idx']
+    text, markup = build_ready_lobby_ui(quiz)
+    msg = bot.send_message(chat_id, text, reply_markup=markup, parse_mode="HTML")
+    quiz['lobby_msg_id'] = msg.message_id
 
-    if idx >= len(quiz['questions']): 
+@bot.callback_query_handler(func=lambda call: call.data.startswith("gql_"))
+def handle_group_live_callbacks(call):
+    chat_id = call.message.chat.id
+    uid = call.from_user.id
+    fname = (call.from_user.first_name or "Player").replace('@', '').strip() or "Player"
+    action = call.data
+
+    if action == "gql_ready":
+        start_now = False
+        new_token = 0
+        lobby_text = None
+        lobby_markup = None
+        ready_names_str = ""
+        safe_topic = ""
+        total_q = 0
+        q_timer = 15
+
+        with group_quiz_lock:
+            quiz = active_group_quizzes.get(chat_id)
+            if not quiz or quiz['status'] != 'waiting_ready':
+                return bot.answer_callback_query(call.id, "⚠️ This lobby is no longer active.", show_alert=True)
+
+            if uid in quiz['ready_users']:
+                return bot.answer_callback_query(call.id, "✅ You are already marked Ready!")
+
+            quiz['ready_users'][uid] = fname
+            ready_count = len(quiz['ready_users'])
+
+            if ready_count >= MIN_READY_PLAYERS:
+                quiz['status'] = 'running'
+                quiz['run_token'] += 1
+                new_token = quiz['run_token']
+                start_now = True
+                ready_names_str = ", ".join([f"<b>{html.escape(n)}</b>" for n in quiz['ready_users'].values()])
+                safe_topic = html.escape(quiz['topic_name'])
+                total_q = len(quiz['questions'])
+                q_timer = quiz['timer']
+            else:
+                lobby_text, lobby_markup = build_ready_lobby_ui(quiz)
+
+        if start_now:
+            bot.answer_callback_query(call.id, "🚀 Minimum players reached! Starting quiz...")
+            start_msg = (
+                f"🚀  <b>𝗚𝗥𝗢𝗨𝗣 𝗤𝗨𝗜𝗭 𝗦𝗧𝗔𝗥𝗧𝗜𝗡𝗚!</b>  🚀\n\n"
+                f"<blockquote>📘 <b>Topic:</b> {safe_topic}\n"
+                f"📝 <b>Questions:</b> {total_q}   •   ⏱ <b>Timer:</b> {q_timer}s / Q</blockquote>\n\n"
+                f"👥 <b>Players Ready:</b> {ready_names_str}\n\n"
+                f"⚡ <i>First question dropping in 3 seconds... Best of luck!</i>"
+            )
+            try:
+                bot.edit_message_text(start_msg, chat_id, call.message.message_id, parse_mode="HTML")
+            except:
+                bot.send_message(chat_id, start_msg, parse_mode="HTML")
+            threading.Timer(3.0, send_next_group_question, args=[chat_id, new_token]).start()
+        else:
+            bot.answer_callback_query(call.id, f"✅ You're Ready! Waiting for {MIN_READY_PLAYERS - len(quiz['ready_users'])} more player...")
+            try:
+                bot.edit_message_text(lobby_text, chat_id, call.message.message_id, reply_markup=lobby_markup, parse_mode="HTML")
+            except:
+                pass
+
+    elif action == "gql_resume":
+        resumed = False
+        new_token = 0
+        next_q_num = 1
+        with group_quiz_lock:
+            quiz = active_group_quizzes.get(chat_id)
+            if not quiz or quiz['status'] != 'paused':
+                return bot.answer_callback_query(call.id, "⚠️ Quiz is not paused.", show_alert=True)
+            quiz['status'] = 'running'
+            quiz['consec_empty'] = 0
+            quiz['run_token'] += 1
+            new_token = quiz['run_token']
+            next_q_num = quiz['current_idx'] + 1
+            resumed = True
+
+        if resumed:
+            bot.answer_callback_query(call.id, "▶️ Resuming quiz!")
+            resume_msg = (
+                f"▶️  <b>𝗤𝗨𝗜𝗭 𝗥𝗘𝗦𝗨𝗠𝗘𝗗!</b>  ▶️\n\n"
+                f"👤 <b>Resumed by:</b> {html.escape(fname)}\n"
+                f"⚡ <i>Question {next_q_num} dropping in 3 seconds...</i>"
+            )
+            try:
+                bot.edit_message_text(resume_msg, chat_id, call.message.message_id, parse_mode="HTML")
+            except:
+                bot.send_message(chat_id, resume_msg, parse_mode="HTML")
+            threading.Timer(3.0, send_next_group_question, args=[chat_id, new_token]).start()
+
+    elif action in ("gql_cancel", "gql_end"):
+        # Admin check
+        is_group_admin = is_admin(uid)
+        if not is_group_admin:
+            try:
+                member = bot.get_chat_member(chat_id, uid)
+                is_group_admin = member.status in ['administrator', 'creator']
+            except:
+                pass
+        if not is_group_admin:
+            return bot.answer_callback_query(call.id, "⚠️ Only Group Admins can stop or cancel the quiz!", show_alert=True)
+
+        if action == "gql_cancel":
+            with group_quiz_lock:
+                quiz = active_group_quizzes.get(chat_id)
+                if quiz and quiz['status'] == 'waiting_ready':
+                    active_group_quizzes.pop(chat_id, None)
+            bot.answer_callback_query(call.id, "❌ Quiz Cancelled")
+            try:
+                bot.edit_message_text("❌ <b>Quiz lobby was cancelled by an admin.</b>", chat_id, call.message.message_id, parse_mode="HTML")
+            except:
+                pass
+        elif action == "gql_end":
+            bot.answer_callback_query(call.id, "🛑 Ending quiz...")
+            try:
+                bot.edit_message_text("🛑 <b>Quiz ended by admin. Calculating final results...</b>", chat_id, call.message.message_id, parse_mode="HTML")
+            except:
+                pass
+            finish_group_quiz(chat_id)
+
+def send_next_group_question(chat_id, token):
+    with group_quiz_lock:
+        quiz = active_group_quizzes.get(chat_id)
+        if not quiz or quiz['status'] != 'running' or quiz['run_token'] != token:
+            return
+        idx = quiz['current_idx']
+        total_q = len(quiz['questions'])
+        if idx >= total_q:
+            should_finish = True
+        else:
+            should_finish = False
+            q = quiz['questions'][idx]
+            q_timer = quiz['timer']
+            quiz['current_poll_votes'] = 0
+            quiz['last_sent_idx'] = idx
+            quiz['current_idx'] += 1
+
+    if should_finish:
         return finish_group_quiz(chat_id)
 
-    q = quiz['questions'][idx]
-    
-    q_text = f"📝 Question {idx + 1}/{len(quiz['questions'])}\n\n{q['q']}"
+    q_text = f"📝 Question {idx + 1}/{total_q}\n\n{q['q']}"
     if len(q_text) > 300: q_text = q_text[:295] + "..."
 
     safe_opts = []
@@ -679,27 +842,86 @@ def send_next_group_question(chat_id):
         safe_opts.append(opt_str)
 
     try:
-        msg = bot.send_poll(chat_id=chat_id, question=q_text, options=safe_opts, type='quiz', correct_option_id=q['ans'], is_anonymous=False, open_period=quiz['timer'])
-        active_polls[msg.poll.id] = {"chat_id": chat_id, "correct_id": q['ans']}
-        quiz['current_idx'] += 1
-        threading.Timer(quiz['timer'] + 2.0, send_next_group_question, args=[chat_id]).start()
+        msg = bot.send_poll(
+            chat_id=chat_id,
+            question=q_text,
+            options=safe_opts,
+            type='quiz',
+            correct_option_id=q['ans'],
+            is_anonymous=False,
+            open_period=q_timer
+        )
+        active_polls[msg.poll.id] = {"chat_id": chat_id, "correct_id": q['ans'], "q_idx": idx}
+        threading.Timer(q_timer + 2.0, on_group_question_timeout, args=[chat_id, token]).start()
     except Exception as e:
         print(f"POLL SEND ERROR in Group {chat_id}: {e}")
         bot.send_message(chat_id, "❌ Error sending a specific question (Probably too long). Ending quiz prematurely to save progress.")
         finish_group_quiz(chat_id)
+
+def on_group_question_timeout(chat_id, token):
+    action_to_take = "next"
+    safe_topic = ""
+    progress_idx = 0
+    total_q = 0
+
+    with group_quiz_lock:
+        quiz = active_group_quizzes.get(chat_id)
+        if not quiz or quiz['status'] != 'running' or quiz['run_token'] != token:
+            return
+
+        if quiz['current_poll_votes'] == 0:
+            quiz['consec_empty'] += 1
+        else:
+            quiz['consec_empty'] = 0
+
+        if quiz['current_idx'] >= len(quiz['questions']):
+            action_to_take = "finish"
+        elif quiz['consec_empty'] >= AUTO_PAUSE_EMPTY_LIMIT:
+            quiz['status'] = 'paused'
+            quiz['run_token'] += 1
+            safe_topic = html.escape(quiz['topic_name'])
+            progress_idx = quiz['current_idx']
+            total_q = len(quiz['questions'])
+            action_to_take = "pause"
+
+    if action_to_take == "finish":
+        finish_group_quiz(chat_id)
+    elif action_to_take == "pause":
+        pause_text = (
+            f"⏸️  <b>𝗤𝗨𝗜𝗭 𝗣𝗔𝗨𝗦𝗘𝗗</b>  ⏸️\n\n"
+            f"<blockquote>📘 <b>Topic:</b> {safe_topic}\n"
+            f"📊 <b>Progress:</b> {progress_idx}/{total_q} Questions</blockquote>\n\n"
+            f"😴 <i>No responses were received for {AUTO_PAUSE_EMPTY_LIMIT} consecutive questions.</i>\n"
+            f"⚡ <i>Tap <b>Resume Quiz</b> below to continue from Question {progress_idx + 1}!</i>"
+        )
+        markup = InlineKeyboardMarkup()
+        markup.add(InlineKeyboardButton("▶️ Resume Quiz", callback_data="gql_resume", style="success"))
+        markup.add(InlineKeyboardButton("🛑 End & Show Results", callback_data="gql_end", style="danger"))
+        try:
+            bot.send_message(chat_id, pause_text, reply_markup=markup, parse_mode="HTML")
+        except Exception as e:
+            print(f"Pause message error: {e}")
+    else:
+        send_next_group_question(chat_id, token)
 
 @bot.poll_answer_handler()
 def handle_group_poll_answer(poll_answer):
     poll_id = poll_answer.poll_id
     if poll_id in active_polls:
         data = active_polls[poll_id]
-        if poll_answer.option_ids and poll_answer.option_ids[0] == data['correct_id']:
-            chat_id = data['chat_id']
-            uid = poll_answer.user.id
-            if chat_id in active_group_quizzes:
-                quiz = active_group_quizzes[chat_id]
-                if uid not in quiz['scores']: quiz['scores'][uid] = {"name": poll_answer.user.first_name, "score": 0}
-                quiz['scores'][uid]['score'] += 1
+        chat_id = data['chat_id']
+        uid = poll_answer.user.id
+        if poll_answer.option_ids:
+            with group_quiz_lock:
+                quiz = active_group_quizzes.get(chat_id)
+                if quiz:
+                    if data.get('q_idx') == quiz.get('last_sent_idx'):
+                        quiz['current_poll_votes'] += 1
+                    quiz['consec_empty'] = 0
+                    if poll_answer.option_ids[0] == data['correct_id']:
+                        if uid not in quiz['scores']:
+                            quiz['scores'][uid] = {"name": poll_answer.user.first_name, "score": 0}
+                        quiz['scores'][uid]['score'] += 1
 
 @bot.message_handler(commands=['stopquiz'])
 def stop_group_quiz(m):
@@ -707,15 +929,26 @@ def stop_group_quiz(m):
         try:
             member = bot.get_chat_member(m.chat.id, m.from_user.id)
             if member.status in ['administrator', 'creator'] or is_admin(m.from_user.id):
-                if m.chat.id in active_group_quizzes:
+                with group_quiz_lock:
+                    quiz = active_group_quizzes.get(m.chat.id)
+                    status = quiz['status'] if quiz else None
+                    if status == 'waiting_ready':
+                        active_group_quizzes.pop(m.chat.id, None)
+                if status == 'waiting_ready':
+                    bot.reply_to(m, "🛑 Quiz lobby cancelled by admin.")
+                elif status in ('running', 'paused'):
                     bot.reply_to(m, "🛑 Admin stopped the quiz! Calculating final scores...")
                     finish_group_quiz(m.chat.id)
-                else: bot.reply_to(m, "⚠️ No active quiz in this group right now.")
+                else:
+                    bot.reply_to(m, "⚠️ No active quiz in this group right now.")
         except: pass
 
 def finish_group_quiz(chat_id):
-    if chat_id not in active_group_quizzes: return
-    quiz = active_group_quizzes.pop(chat_id)
+    with group_quiz_lock:
+        if chat_id not in active_group_quizzes: return
+        quiz = active_group_quizzes.pop(chat_id)
+        quiz['run_token'] += 1
+
     sorted_users = sorted(quiz['scores'].values(), key=lambda x: x['score'], reverse=True)
     total_q = len(quiz['questions'])
     safe_topic = html.escape(str(quiz['topic_name']))
@@ -747,8 +980,8 @@ def finish_group_quiz(chat_id):
         body = "<blockquote>" + "\n\n".join(lines) + "</blockquote>"
 
     footer = (
-        f"\n\n🚀 <b>Apna rank badhane ke liye practice karein!</b>\n"
-        f"❄️ <i>1v1 Frost Battle & Daily Quiz:</i> @{CLEAN_BOT_USERNAME}"
+        f"\n\n🚀 <b>Boost your rank with daily practice & live challenges!</b>\n"
+        f"❄️ <i>1v1 Frost Battle & Mini App:</i> @{CLEAN_BOT_USERNAME}"
     )
 
     msg = header + body + footer
