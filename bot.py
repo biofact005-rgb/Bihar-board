@@ -160,7 +160,6 @@ def get_battle_topics_list(lang='en'):
             continue
         total_all += len(qs)
         path = doc.get('path', [])
-        # Use 2nd folder if path starts with Class 12 (e.g. Physics, Chemistry), else 1st
         if len(path) >= 2 and path[0].strip().lower() == 'class 12':
             subject = path[1].strip()
         elif len(path) >= 1:
@@ -190,7 +189,6 @@ def collect_battle_questions(topic='ALL', lang='en'):
     return pool
 
 def advance_battle_state(room):
-    """Thread-safe deterministic state machine. Always call inside battle_lock! Returns True if DB needs save."""
     now = time.time()
     need_db_save = False
 
@@ -255,42 +253,8 @@ def advance_battle_state(room):
     return need_db_save
 
 # ==========================================
-# ⏰ BACKGROUND SCHEDULER TASKS 
+# ⏰ BACKGROUND SCHEDULER (DAILY TOPPERS)
 # ==========================================
-last_poll_msg_id = None
-
-def post_random_group_question():
-    global last_poll_msg_id
-    if is_maintenance():
-        return
-
-    if last_poll_msg_id:
-        try: bot.delete_message(GROUP_ID, last_poll_msg_id)
-        except Exception: pass
-        last_poll_msg_id = None
-
-    en_questions = []
-    for doc in db_data.get('questions', []):
-        if doc.get('medium', 'hi') == 'en': en_questions.extend(doc.get('data', []))
-
-    if not en_questions: return
-    q = random.choice(en_questions)
-    
-    q_text = "🎯 𝗕𝗦𝗘𝗕 𝗗𝗮𝗶𝗹𝘆 𝗣𝗿𝗮𝗰𝘁𝗶𝗰𝗲:\n\n" + q['q']
-    if len(q_text) > 300: q_text = q_text[:295] + "..."
-    
-    safe_opts = []
-    for opt in q['opts']:
-        opt_str = str(opt).strip()
-        if not opt_str: opt_str = "-"
-        if len(opt_str) > 100: opt_str = opt_str[:97] + "..."
-        safe_opts.append(opt_str)
-
-    try:
-        msg = bot.send_poll(chat_id=GROUP_ID, question=q_text, options=safe_opts, type='quiz', correct_option_id=q['ans'], is_anonymous=True, explanation=f"Practice more: {BOT_USERNAME}")
-        last_poll_msg_id = msg.message_id
-    except Exception as e: print(f"Group Poll Send Error: {e}")
-
 def announce_daily_leaderboard():
     now = time.time()
     valid_logs = [log for log in db_data.get('logs', []) if log['ts'] > (now - 86400)]
@@ -303,18 +267,34 @@ def announce_daily_leaderboard():
     top_3 = sorted(user_scores.items(), key=lambda x: x[1]['score'], reverse=True)[:3]
     if not top_3: return
 
-    msg = "🏆 <b>BSEB QUIZ PRO - TODAY'S TOPPERS</b> 🏆\n\n"
+    date_str = (datetime.now(tz) - timedelta(hours=1)).strftime('%d %b %Y')
     medals = ["🥇", "🥈", "🥉"]
+    tags = ["👑", "🔥", "⚡"]
+
+    rank_lines = []
     for i, user in enumerate(top_3):
-        safe_name = html.escape(str(user[1]['name']))
-        msg += f"{medals[i]} <b>{safe_name}</b> - <i>{user[1]['score']} Points</i>\n"
-    msg += f"\n🤖 <b>Apna rank badhane ke liye Test dein:</b> {BOT_USERNAME}"
+        safe_name = html.escape(str(user[1]['name']).replace('@', '').strip() or "Student")
+        pts = user[1]['score']
+        rank_lines.append(f"{medals[i]}  <b>{safe_name}</b>  —  <code>{pts} XP</code>  {tags[i]}")
+
+    ranks_block = "\n\n".join(rank_lines)
+
+    msg = (
+        f"🌟  <b>𝗗𝗔𝗜𝗟𝗬 𝗧𝗢𝗣𝗣𝗘𝗥𝗦</b>  🌟\n"
+        f"<i>📅 {date_str}  •  BSEB Quiz Pro</i>\n\n"
+        f"🏆  <b>𝗧𝗢𝗗𝗔𝗬'𝗦 𝗖𝗛𝗔𝗠𝗣𝗜𝗢𝗡𝗦</b>\n\n"
+        f"<blockquote>{ranks_block}</blockquote>\n\n"
+        f"🚀 <b>Apna rank badhane ke liye aaj hi test dein!</b>\n"
+        f"❄️ <i>Daily streak + 1v1 Frost Battle live now!</i>"
+    )
+
+    markup = InlineKeyboardMarkup()
+    markup.add(InlineKeyboardButton("⚡ Apna Rank Badhao (Start Test)", url=f"https://t.me/{CLEAN_BOT_USERNAME}?start=rank", style="success"))
     
-    try: bot.send_message(GROUP_ID, msg, parse_mode="HTML")
+    try: bot.send_message(GROUP_ID, msg, reply_markup=markup, parse_mode="HTML")
     except Exception as e: print("Leaderboard Error:", e)
 
 scheduler = BackgroundScheduler(timezone=tz)
-scheduler.add_job(post_random_group_question, 'interval', minutes=5)
 scheduler.add_job(announce_daily_leaderboard, 'cron', hour=0, minute=0)
 scheduler.start()
 
@@ -420,13 +400,13 @@ def receive_maint_msg(m):
         bot.send_message(m.chat.id, f"✅ Message Updated!\n\n{text}", reply_markup=markup, parse_mode="HTML")
 
 # ==========================================
-# 👥 ADVANCED GROUP QUIZ ENGINE (FOLDER STRUCTURE)
+# 👥 ADVANCED GROUP QUIZ ENGINE (ENGLISH ONLY)
 # ==========================================
 active_group_quizzes = {}
 group_setup_sessions = {}
 active_polls = {}
 
-def build_quiz_tree(admin_lang='hi'):
+def build_quiz_tree(admin_lang='en'):
     tree = {}
     for doc in db_data.get('questions', []):
         if doc.get('medium', 'hi') != admin_lang:
@@ -487,12 +467,12 @@ def setup_group_quiz(m):
     if m.chat.id in active_group_quizzes:
         return bot.reply_to(m, "⚠️ A quiz is already running in this group! Stop it using /stopquiz")
 
-    admin_id = str(m.from_user.id)
-    admin_lang = db_data['users'].get(admin_id, {}).get('medium', 'hi')
+    # Always English Medium automatically
+    admin_lang = 'en'
 
     tree = build_quiz_tree(admin_lang)
     if not tree: 
-        return bot.reply_to(m, f"❌ No questions available in database for your language ({'Hindi' if admin_lang=='hi' else 'English'}).")
+        return bot.reply_to(m, "❌ No English Medium questions available in database right now.")
 
     group_setup_sessions[m.chat.id] = {
         "admin_id": m.from_user.id,
@@ -505,7 +485,7 @@ def setup_group_quiz(m):
 
 def show_nav_menu(chat_id, message_id=None, is_new=False):
     session = group_setup_sessions[chat_id]
-    tree = build_quiz_tree(session['admin_lang'])
+    tree = build_quiz_tree('en')
     node = tree
     for p in session['nav_path']: node = node.get(p, {})
         
@@ -519,10 +499,19 @@ def show_nav_menu(chat_id, message_id=None, is_new=False):
         markup.add(InlineKeyboardButton(f"📁 {k}", callback_data=f"gq_nav_{idx}", style="primary"))
         
     if len(session['nav_path']) > 0:
-        markup.add(InlineKeyboardButton("🔙 Back", callback_data="gq_action_back", style="success"))
+        markup.row(
+            InlineKeyboardButton("🔙 Back", callback_data="gq_action_back", style="success"),
+            InlineKeyboardButton("❌ Cancel", callback_data="gq_action_cancel", style="danger")
+        )
+    else:
+        markup.add(InlineKeyboardButton("❌ Cancel Setup", callback_data="gq_action_cancel", style="danger"))
         
-    path_str = " ➔ ".join(session['nav_path']) if session['nav_path'] else "Root Directory"
-    text = f"⚙️ <b>GROUP QUIZ SETUP</b>\n\n📂 <b>Path:</b> <code>{path_str}</code>\n<i>Choose a folder to open:</i>"
+    current_dir = session['nav_path'][-1] if session['nav_path'] else "English Archives"
+    text = (
+        f"⚙️  <b>𝗚𝗥𝗢𝗨𝗣 𝗤𝗨𝗜𝗭 𝗦𝗘𝗧𝗨𝗣</b>\n\n"
+        f"📂 <b>Folder:</b> <code>{html.escape(current_dir)}</code>\n\n"
+        f"<i>Select a topic to begin:</i>"
+    )
     
     if is_new: bot.send_message(chat_id, text, reply_markup=markup, parse_mode="HTML")
     else: bot.edit_message_text(text, chat_id, message_id, reply_markup=markup, parse_mode="HTML")
@@ -545,7 +534,11 @@ def show_count_menu(chat_id, message_id):
     if row: markup.row(*row)
         
     markup.add(InlineKeyboardButton("🔙 Back to Folders", callback_data="gq_action_back", style="danger"))
-    text = f"⚙️ <b>Step 2:</b> Number of Questions\n\n📚 <b>Topic:</b> {session['topic_name']}\n📊 <b>Total Available:</b> {total_qs} Questions"
+    text = (
+        f"⚙️  <b>𝗦𝗧𝗘𝗣 𝟮  •  𝗤𝗨𝗘𝗦𝗧𝗜𝗢𝗡𝗦</b>\n\n"
+        f"<blockquote>📘 <b>Topic:</b> {html.escape(session['topic_name'])}\n"
+        f"📊 <b>Available:</b> {total_qs} Questions</blockquote>"
+    )
     bot.edit_message_text(text, chat_id, message_id, reply_markup=markup, parse_mode="HTML")
 
 @bot.callback_query_handler(func=lambda call: call.data.startswith("gq_"))
@@ -557,9 +550,16 @@ def handle_group_setup(call):
     session = group_setup_sessions[chat_id]
     action = call.data
 
+    if action == "gq_action_cancel":
+        group_setup_sessions.pop(chat_id, None)
+        bot.answer_callback_query(call.id, "Setup Cancelled")
+        try: bot.delete_message(chat_id, call.message.message_id)
+        except: bot.edit_message_text("❌ Quiz setup cancelled.", chat_id, call.message.message_id)
+        return
+
     if action.startswith("gq_nav_"):
         idx = int(action.split("_")[2])
-        tree = build_quiz_tree(session['admin_lang'])
+        tree = build_quiz_tree('en')
         node = tree
         for p in session['nav_path']: node = node.get(p, {})
         keys = sorted([k for k in node.keys() if not k.startswith('_')])
@@ -573,7 +573,7 @@ def handle_group_setup(call):
             
             if not sub_keys and '_questions' in new_node:
                 session['selected_qs'] = new_node['_questions']
-                session['topic_name'] = " ➔ ".join(session['nav_path'])
+                session['topic_name'] = selected_folder  # Clean topic name only
                 show_count_menu(chat_id, call.message.message_id)
             else:
                 show_nav_menu(chat_id, call.message.message_id)
@@ -584,11 +584,12 @@ def handle_group_setup(call):
             show_nav_menu(chat_id, call.message.message_id)
             
     elif action == "gq_action_mix":
-        tree = build_quiz_tree(session['admin_lang'])
+        tree = build_quiz_tree('en')
         node = tree
         for p in session['nav_path']: node = node.get(p, {})
         session['selected_qs'] = get_all_questions_from_node(node)
-        session['topic_name'] = "🔀 Mix: " + (" ➔ ".join(session['nav_path']) if session['nav_path'] else "All Topics")
+        last_name = session['nav_path'][-1] if session['nav_path'] else "All Topics"
+        session['topic_name'] = f"{last_name} (Mix)"
         show_count_menu(chat_id, call.message.message_id)
         
     elif action.startswith("gq_cnt_"):
@@ -596,7 +597,12 @@ def handle_group_setup(call):
         markup = InlineKeyboardMarkup()
         markup.row(InlineKeyboardButton("15s", callback_data="gq_time_15", style="primary"), InlineKeyboardButton("30s", callback_data="gq_time_30", style="primary"))
         markup.row(InlineKeyboardButton("45s", callback_data="gq_time_45", style="primary"), InlineKeyboardButton("60s", callback_data="gq_time_60", style="primary"))
-        bot.edit_message_text(f"⚙️ <b>Step 3:</b> Time per Question:\n\n📚 <b>Topic:</b> {session['topic_name']}\n🔢 <b>Questions:</b> {session['count']}", chat_id, call.message.message_id, reply_markup=markup, parse_mode="HTML")
+        text = (
+            f"⚙️  <b>𝗦𝗧𝗘𝗣 𝟯  •  𝗧𝗜𝗠𝗘𝗥</b>\n\n"
+            f"<blockquote>📘 <b>Topic:</b> {html.escape(session['topic_name'])}\n"
+            f"🔢 <b>Questions:</b> {session['count']}</blockquote>"
+        )
+        bot.edit_message_text(text, chat_id, call.message.message_id, reply_markup=markup, parse_mode="HTML")
 
     elif action.startswith("gq_time_"):
         session['time'] = int(action.split("_")[2])
@@ -607,7 +613,7 @@ def start_group_quiz(chat_id):
     session = group_setup_sessions.pop(chat_id, None)
     if not session: return
 
-    selected_qs = session['selected_qs']
+    selected_qs = list(session['selected_qs'])
     random.shuffle(selected_qs)
     final_qs = selected_qs[:session['count']]
 
@@ -615,7 +621,13 @@ def start_group_quiz(chat_id):
         "questions": final_qs, "current_idx": 0, "timer": session['time'], "scores": {}, "topic_name": session['topic_name']
     }
 
-    msg = f"📣 <b>GROUP QUIZ STARTING!</b> 📣\n\n📚 <b>Topic:</b> {session['topic_name']}\n🔢 <b>Total Questions:</b> {len(final_qs)}\n⏱ <b>Time Per Question:</b> {session['time']}s\n\n⚠️ <i>Polls are Non-Anonymous to track scores! Get Ready!</i>"
+    msg = (
+        f"📣  <b>𝗚𝗥𝗢𝗨𝗣 𝗤𝗨𝗜𝗭 𝗦𝗧𝗔𝗥𝗧𝗜𝗡𝗚</b>  📣\n\n"
+        f"<blockquote>📘 <b>Topic:</b> {html.escape(session['topic_name'])}\n"
+        f"📝 <b>Questions:</b> {len(final_qs)}\n"
+        f"⏱ <b>Timer:</b> {session['time']}s / Q</blockquote>\n\n"
+        f"⚡ <i>Get ready! First question dropping in 3 seconds...</i>"
+    )
     bot.send_message(chat_id, msg, parse_mode="HTML")
     
     threading.Timer(3.0, send_next_group_question, args=[chat_id]).start()
@@ -647,7 +659,7 @@ def send_next_group_question(chat_id):
         threading.Timer(quiz['timer'] + 2.0, send_next_group_question, args=[chat_id]).start()
     except Exception as e:
         print(f"POLL SEND ERROR in Group {chat_id}: {e}")
-        bot.send_message(chat_id, f"❌ Error sending a specific question (Probably too long). Ending quiz prematurely to save progress.")
+        bot.send_message(chat_id, "❌ Error sending a specific question (Probably too long). Ending quiz prematurely to save progress.")
         finish_group_quiz(chat_id)
 
 @bot.poll_answer_handler()
@@ -679,22 +691,49 @@ def finish_group_quiz(chat_id):
     if chat_id not in active_group_quizzes: return
     quiz = active_group_quizzes.pop(chat_id)
     sorted_users = sorted(quiz['scores'].values(), key=lambda x: x['score'], reverse=True)
+    total_q = len(quiz['questions'])
+    safe_topic = html.escape(str(quiz['topic_name']))
 
-    msg = f"🏁 <b>GROUP QUIZ FINISHED!</b> 🏁\n📚 <b>Topic:</b> {quiz['topic_name']} | ⏱ <b>Time:</b> {quiz['timer']}s/Q\n\n🏆 <b>FINAL LEADERBOARD</b> 🏆\n"
-    if not sorted_users: msg += "\n<i>Nobody scored any points!</i> 🥺"
+    header = (
+        f"🏁  <b>𝗤𝗨𝗜𝗭 𝗖𝗢𝗠𝗣𝗟𝗘𝗧𝗘𝗗</b>  🏁\n\n"
+        f"<blockquote>📘 <b>Topic:</b> {safe_topic}\n"
+        f"📝 <b>Questions:</b> {total_q}   •   ⏱ <b>Time:</b> {quiz['timer']}s</blockquote>\n\n"
+        f"🏆  <b>𝗙𝗜𝗡𝗔𝗟 𝗟𝗘𝗔𝗗𝗘𝗥𝗕𝗢𝗔𝗥𝗗</b>\n\n"
+    )
+
+    if not sorted_users:
+        body = "<blockquote><i>Nobody scored any points this round!</i> 🥺</blockquote>"
     else:
         medals = ["🥇", "🥈", "🥉"]
+        num_emojis = ["4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"]
+        lines = []
         for i, u in enumerate(sorted_users[:10]):
-            safe_name = u['name'].replace('<', '').replace('>', '').replace('&', '')
-            if i < 3: msg += f"{medals[i]} <b>{safe_name}</b> - {u['score']} Points {'🔥 <i>(Unstoppable!)</i>' if i==0 else '⚡'}\n"
-            else: msg += f" {i+1}️⃣ <b>{safe_name}</b> - {u['score']} Points\n"
+            clean_name = html.escape(str(u['name']).replace('@', '').strip() or "Player")
+            pts = u['score']
+            pt_lbl = "pt" if pts == 1 else "pts"
+            if i == 0:
+                lines.append(f"{medals[0]}  <b>{clean_name}</b>  —  <code>{pts} {pt_lbl}</code>  🔥")
+            elif i < 3:
+                lines.append(f"{medals[i]}  <b>{clean_name}</b>  —  <code>{pts} {pt_lbl}</code>  ⚡")
+            else:
+                badge = num_emojis[i - 3] if (i - 3) < len(num_emojis) else f"#{i+1}"
+                lines.append(f"{badge}  <b>{clean_name}</b>  —  <code>{pts} {pt_lbl}</code>")
+        body = "<blockquote>" + "\n\n".join(lines) + "</blockquote>"
 
-    msg += f"\n🤖 <i>Practice more? Start bot:</i> @{CLEAN_BOT_USERNAME}"
-    
+    footer = (
+        f"\n\n🚀 <b>Apna rank badhane ke liye practice karein!</b>\n"
+        f"❄️ <i>1v1 Frost Battle & Daily Quiz:</i> @{CLEAN_BOT_USERNAME}"
+    )
+
+    msg = header + body + footer
+
+    markup = InlineKeyboardMarkup()
+    markup.add(InlineKeyboardButton("🚀 Practice & Rank Up", url=f"https://t.me/{CLEAN_BOT_USERNAME}?start=quiz", style="success"))
+
     keys_to_delete = [pid for pid, data in active_polls.items() if data['chat_id'] == chat_id]
     for k in keys_to_delete: active_polls.pop(k, None)
 
-    try: bot.send_message(chat_id, msg, parse_mode="HTML")
+    try: bot.send_message(chat_id, msg, reply_markup=markup, parse_mode="HTML")
     except Exception as e:
         print(f"Leaderboard send error: {e}")
         bot.send_message(chat_id, "🏁 Quiz finished! (Leaderboard display error).")
@@ -757,7 +796,6 @@ def start(m):
         )
         return
 
-    # Check deep-link for 1v1 battle (/start battle_4829)
     parts = m.text.split(maxsplit=1)
     battle_code = None
     if len(parts) == 2 and parts[1].strip().startswith("battle_"):
