@@ -510,8 +510,8 @@ def generate_group_quiz_result_image(topic_name, total_q, timer_sec, sorted_play
         rmid = ry + row_h // 2
 
         if i == 0:
-            row_fill = (251, 191, 36, 36)
-            row_outline = (251, 191, 36, 110)
+            row_fill = (38, 36, 20, 215)
+            row_outline = (251, 191, 36, 190)
         elif i % 2 == 0:
             row_fill = (14, 34, 66, 135)
             row_outline = None
@@ -992,9 +992,8 @@ def build_rank_caption_and_markup(filter_type, top10, total_players, total_xp):
     lines = []
     for i, u in enumerate(top10):
         safe_name = html.escape(str(u['name']).replace('@', '').strip() or "Student")
-        streak_str = f"  🔥 {u['streak']}d" if u.get('streak', 0) > 0 else ""
         prefix = medals[i] if i < 3 else f"<b>{u['rank']}.</b>"
-        lines.append(f"{prefix} {safe_name}  •  <code>{u['score']:,} XP</code>{streak_str}")
+        lines.append(f"{prefix} {safe_name}  •  <code>{u['score']:,} XP</code>")
 
     if lines:
         body = "\n".join(lines)
@@ -1824,23 +1823,16 @@ def finish_group_quiz(chat_id):
         lines = []
         for i, (uid, u) in enumerate(sorted_players[:10]):
             clean_name = html.escape(str(u['name']).replace('@', '').strip() or "Player")
-            xp_pts = u['correct'] * 2
-            t_str = format_time_short(u['total_time'])
             if i == 0:
-                lines.append(f"{medals[0]} <b>{clean_name}</b> — <code>+{xp_pts} XP</code> ({u['correct']}/{u['attempted']} • {t_str}) 🔥")
+                lines.append(f"{medals[0]} <b>{clean_name}</b> — <code>{u['correct']}/{total_q}</code> 🔥")
             elif i < 3:
-                lines.append(f"{medals[i]} <b>{clean_name}</b> — <code>+{xp_pts} XP</code> ({u['correct']}/{u['attempted']} • {t_str}) ⚡")
+                lines.append(f"{medals[i]} <b>{clean_name}</b> — <code>{u['correct']}/{total_q}</code> ⚡")
             else:
                 badge = num_emojis[i - 3] if (i - 3) < len(num_emojis) else f"#{i+1}"
-                lines.append(f"{badge} <b>{clean_name}</b> — <code>+{xp_pts} XP</code> ({u['correct']}/{u['attempted']} • {t_str})")
+                lines.append(f"{badge} <b>{clean_name}</b> — <code>{u['correct']}/{total_q}</code>")
         body = "<blockquote>" + "\n".join(lines) + "</blockquote>"
 
-    footer = (
-        f"\n\n✨ <i>+2 XP per correct answer synced to Bot Leaderboard!</i>\n"
-        f"❄️ <i>1v1 Frost Battle & Mini App:</i> @{CLEAN_BOT_USERNAME}"
-    )
-
-    msg = header + body + footer
+    msg = header + body
 
     markup = InlineKeyboardMarkup()
     markup.add(InlineKeyboardButton("🚀 Practice & Rank Up", url=f"https://t.me/{CLEAN_BOT_USERNAME}?start=quiz", style="success"))
