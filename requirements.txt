@@ -6,3 +6,5 @@ fpdf2
 pymongo
 apscheduler
 pytz
+Pillow
+matplotlib
