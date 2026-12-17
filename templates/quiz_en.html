@@ -6,6 +6,10 @@
     <title>BSEB Quiz Pro — Winter Edition</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
+    <!-- KaTeX for Textbook-Quality Math Rendering -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
     <style>
         :root { 
             --bg-home: #040b18; 
@@ -46,6 +50,121 @@
             font-family: 'Poppins', sans-serif; 
             position: relative; 
             transition: background 0.6s ease;
+        }
+
+        /* --- KATEX MATH STYLING --- */
+        .katex { font-size: 1.08em; color: #f0f9ff; }
+        .katex-display { margin: 8px 0; overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
+
+        /* --- TACTILE RIPPLE & SPRING PRESS UI --- */
+        .ripple-wave {
+            position: absolute; border-radius: 50%; pointer-events: none;
+            background: radial-gradient(circle, rgba(186, 230, 253, 0.52) 0%, rgba(56, 189, 248, 0.12) 60%, transparent 100%);
+            transform: scale(0); opacity: 0.9;
+            animation: rippleExpand 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+            z-index: 8;
+        }
+        @keyframes rippleExpand {
+            to { transform: scale(2.8); opacity: 0; }
+        }
+
+        .tactile-press {
+            position: relative; overflow: hidden;
+            transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease, border-color 0.2s ease, background 0.2s ease !important;
+        }
+        .tactile-press:active {
+            transform: scale(0.955) translateY(1.5px) !important;
+            box-shadow: 0 3px 12px rgba(0, 0, 0, 0.45), inset 0 0 18px rgba(56, 189, 248, 0.16) !important;
+        }
+
+        @keyframes screenGlideIn {
+            from { opacity: 0; transform: translateY(12px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .screen.screen-enter {
+            animation: screenGlideIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        @keyframes cardFlowIn {
+            from { opacity: 0; transform: translateY(14px) scale(0.97); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .flow-card {
+            animation: cardFlowIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+
+        /* --- DIAGONAL CORNER RIBBON TAGS --- */
+        .has-ribbon { position: relative; overflow: hidden !important; }
+        .corner-ribbon {
+            position: absolute; top: 13px; right: -34px; width: 126px;
+            text-align: center; transform: rotate(38deg);
+            font-family: 'Orbitron', sans-serif; font-size: 0.54rem; font-weight: 900;
+            letter-spacing: 0.6px; padding: 3px 0; z-index: 6; pointer-events: none;
+            box-shadow: 0 3px 10px rgba(0,0,0,0.45);
+            text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .ribbon-gold { background: linear-gradient(135deg, #fde047, #f59e0b); color: #020617; }
+        .ribbon-cyan { background: linear-gradient(135deg, #bae6fd, #0ea5e9); color: #020617; }
+        .ribbon-red { background: linear-gradient(135deg, #fda4af, #e11d48); color: #fff; }
+        .ribbon-purple { background: linear-gradient(135deg, #c4b5fd, #6366f1); color: #fff; }
+        .ribbon-green { background: linear-gradient(135deg, #6ee7b7, #10b981); color: #020617; }
+
+        /* --- FOLDER / CHAPTER SUB-COUNT & ADMIN CONTROLS --- */
+        .item-main-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; padding-right: 8px; }
+        .item-title-txt { font-weight: 600; color: #f0f9ff; font-size: 0.96rem; line-height: 1.3; word-break: break-word; }
+        .item-sub-count {
+            font-size: 0.72rem; color: #7dd3fc; opacity: 0.85; font-weight: 500;
+            display: inline-flex; align-items: center; gap: 6px; letter-spacing: 0.2px;
+        }
+        .admin-ctrl-bar {
+            display: flex; align-items: center; gap: 5px; margin-left: auto; z-index: 7; flex-shrink: 0;
+        }
+        .admin-mini-btn {
+            width: 30px; height: 30px; border-radius: 9px;
+            background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(125, 211, 252, 0.32);
+            color: #e0f2fe; font-size: 0.78rem; display: flex; align-items: center; justify-content: center;
+            cursor: pointer; transition: 0.15s;
+        }
+        .admin-mini-btn:active { transform: scale(0.88); background: var(--primary); color: #020617; }
+        .admin-mini-btn.del { background: rgba(251, 113, 133, 0.16); border-color: rgba(251, 113, 133, 0.4); }
+        .drag-handle {
+            cursor: grab; touch-action: none; font-size: 1rem; color: #94a3b8;
+            padding: 4px 6px; border-radius: 8px; background: rgba(255,255,255,0.05);
+            margin-right: 8px; flex-shrink: 0;
+        }
+        .dragging-row {
+            opacity: 0.88; transform: scale(1.02) !important;
+            border-color: var(--primary-bright) !important;
+            box-shadow: 0 12px 30px rgba(56, 189, 248, 0.35) !important;
+            z-index: 50 !important;
+        }
+
+        /* --- TAG MODAL SWATCHES --- */
+        .preset-row { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 14px; }
+        .preset-chip {
+            padding: 6px 11px; border-radius: 10px; font-size: 0.72rem; font-family: 'Orbitron';
+            font-weight: 700; background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(125, 211, 252, 0.28);
+            color: #e0f2fe; cursor: pointer; transition: 0.15s;
+        }
+        .preset-chip:active { transform: scale(0.93); background: var(--primary); color: #020617; }
+        .color-row { display: flex; gap: 10px; justify-content: center; margin: 14px 0 18px; }
+        .color-dot {
+            width: 34px; height: 34px; border-radius: 50%; cursor: pointer;
+            border: 3px solid transparent; transition: 0.2s;
+        }
+        .color-dot.selected { border-color: #fff; transform: scale(1.16); box-shadow: 0 0 14px rgba(255,255,255,0.5); }
+
+        /* --- LEADERBOARD STREAK PILLS --- */
+        .p-streak {
+            font-size: 0.68rem; font-weight: 700; color: #fde68a; margin-top: 3px;
+            font-family: 'Orbitron';
+        }
+        .lb-streak-pill {
+            display: inline-flex; align-items: center; gap: 2px;
+            background: rgba(251, 191, 36, 0.16); border: 1px solid rgba(251, 191, 36, 0.4);
+            color: #fde68a; padding: 2px 7px; border-radius: 12px;
+            font-size: 0.68rem; font-weight: 700; font-family: 'Orbitron'; margin-left: 7px;
+            flex-shrink: 0;
         }
 
         /* --- 1. ANIMATED NORTHERN LIGHTS (AURORA BOREALIS) --- */
@@ -272,10 +391,9 @@
             background: linear-gradient(155deg, rgba(16, 42, 78, 0.85), rgba(6, 18, 38, 0.92));
             border: 1px solid rgba(125, 211, 252, 0.45); border-radius: 24px; text-align: center;
             box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), 0 0 28px rgba(56, 189, 248, 0.16);
-            cursor: pointer; position: relative; overflow: hidden; transition: transform 0.25s;
+            cursor: pointer; position: relative; overflow: hidden;
             backdrop-filter: blur(12px);
         }
-        .class-btn:active { transform: scale(0.97); }
         .class-btn::before {
             content: ''; position: absolute; top: 0; left: -120%; width: 60%; height: 100%;
             background: linear-gradient(120deg, transparent, rgba(186, 230, 253, 0.26), transparent);
@@ -296,9 +414,8 @@
             display: flex; align-items: center; justify-content: space-between;
             cursor: pointer; position: relative; overflow: hidden;
             box-shadow: 0 10px 28px rgba(0,0,0,0.45), 0 0 24px rgba(129, 140, 248, 0.22);
-            backdrop-filter: blur(12px); transition: transform 0.2s;
+            backdrop-filter: blur(12px);
         }
-        .battle-home-btn:active { transform: scale(0.97); }
         .battle-live-tag {
             background: linear-gradient(135deg, #818cf8, #38bdf8); color: #020617;
             font-family: 'Orbitron'; font-size: 0.65rem; font-weight: 900;
@@ -320,6 +437,14 @@
             border-radius: 16px; color: var(--primary-bright); margin: 14px 0 18px;
         }
         .code-input:focus { border-color: var(--primary-bright); box-shadow: 0 0 22px var(--primary-glow); }
+
+        .tag-text-input {
+            width: 100%; padding: 13px 15px; border-radius: 13px;
+            background: rgba(4, 12, 26, 0.85); border: 1px solid rgba(125, 211, 252, 0.38);
+            color: #f0f9ff; font-family: 'Orbitron'; font-size: 0.88rem; letter-spacing: 1px;
+            text-transform: uppercase;
+        }
+        .tag-text-input:focus { border-color: var(--primary-bright); box-shadow: 0 0 16px var(--primary-glow); }
 
         .big-room-code {
             font-family: 'Orbitron'; font-size: 3.1rem; font-weight: 900; letter-spacing: 10px;
@@ -406,17 +531,17 @@
         .report-btn:active { background: var(--danger); color: #000; transform: scale(0.95); }
 
         .opt-btn {
-            width: 100%; padding: 17px 18px; margin-bottom: 11px;
+            width: 100%; padding: 16px 18px; margin-bottom: 11px;
             background: rgba(12, 28, 54, 0.5); border: 1px solid rgba(125, 211, 252, 0.16);
-            border-radius: 15px; color: #e0f2fe; font-size: 0.98rem; transition: 0.2s;
+            border-radius: 15px; color: #e0f2fe; font-size: 0.98rem;
             display: flex; align-items: center; flex-shrink: 0; backdrop-filter: blur(10px);
+            cursor: pointer; position: relative; overflow: hidden;
         }
-        .opt-btn:active { background: rgba(56, 189, 248, 0.14); transform: scale(0.99); }
 
         .float-score { position: fixed; font-family: 'Orbitron', sans-serif; font-weight: 900; font-size: 1.55rem; pointer-events: none; z-index: 10000; animation: floatUp 0.9s ease-out forwards; text-shadow: 0 0 16px rgba(56, 189, 248, 0.8); white-space: nowrap; }
         @keyframes floatUp { 0% { opacity: 1; transform: translate(-50%, -50%) scale(0.6); } 45% { transform: translate(-50%, -115%) scale(1.15); } 100% { opacity: 0; transform: translate(-50%, -210%) scale(1); } }
 
-        .check-circle { width: 22px; height: 22px; border: 2px solid #475569; border-radius: 7px; margin-right: 15px; display: none; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: bold; }
+        .check-circle { width: 22px; height: 22px; border: 2px solid #475569; border-radius: 7px; margin-right: 14px; display: none; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: bold; flex-shrink: 0; }
         .show-check .check-circle { display: flex; }
         .selected-opt { border-color: var(--primary); background: rgba(56, 189, 248, 0.16); box-shadow: 0 0 15px rgba(56, 189, 248, 0.15); }
         .selected-opt .check-circle { background: var(--primary); border-color: var(--primary); color: #020617; }
@@ -424,7 +549,7 @@
         .correct { background: rgba(52, 211, 153, 0.2) !important; border-color: var(--success) !important; color: #6ee7b7; box-shadow: 0 0 18px rgba(52, 211, 153, 0.25); }
         .wrong { background: rgba(251, 113, 133, 0.2) !important; border-color: var(--danger) !important; color: #fda4af; }
 
-        .stop-btn { width: 100%; padding: 15px; margin-top: 20px; background: rgba(251, 113, 133, 0.1); border: 1px solid rgba(251, 113, 133, 0.55); color: var(--danger); border-radius: 14px; font-weight: bold; font-family: 'Orbitron'; letter-spacing: 1px; display: flex; justify-content: center; align-items: center; cursor: pointer; transition: 0.2s; }
+        .stop-btn { width: 100%; padding: 15px; margin-top: 20px; background: rgba(251, 113, 133, 0.1); border: 1px solid rgba(251, 113, 133, 0.55); color: var(--danger); border-radius: 14px; font-weight: bold; font-family: 'Orbitron'; letter-spacing: 1px; display: flex; justify-content: center; align-items: center; cursor: pointer; }
         .stop-btn:active { background: var(--danger); color: #020617; }
 
         /* --- 7. FROZEN THRONE PODIUM & SPOTLIGHT DOCK --- */
@@ -440,9 +565,9 @@
             background: linear-gradient(180deg, rgba(56, 189, 248, 0.22), rgba(12, 28, 54, 0.55));
             border: 1px solid rgba(125, 211, 252, 0.35); backdrop-filter: blur(10px);
         }
-        .rank-1-box .p-pedestal { min-height: 76px; border-color: rgba(251, 191, 36, 0.6); background: linear-gradient(180deg, rgba(251, 191, 36, 0.22), rgba(12, 28, 54, 0.65)); box-shadow: 0 0 25px rgba(251, 191, 36, 0.2); }
-        .rank-2-box .p-pedestal { min-height: 58px; }
-        .rank-3-box .p-pedestal { min-height: 48px; }
+        .rank-1-box .p-pedestal { min-height: 82px; border-color: rgba(251, 191, 36, 0.6); background: linear-gradient(180deg, rgba(251, 191, 36, 0.22), rgba(12, 28, 54, 0.65)); box-shadow: 0 0 25px rgba(251, 191, 36, 0.2); }
+        .rank-2-box .p-pedestal { min-height: 64px; }
+        .rank-3-box .p-pedestal { min-height: 54px; }
 
         .p-avatar-box { position: relative; padding: 4px; border-radius: 50%; box-shadow: 0 10px 25px rgba(0,0,0,0.5); }
         .p-img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; border: 3px solid #040b18; background: #040b18; }
@@ -473,6 +598,7 @@
             width: 54px; height: 54px; display: flex; justify-content: center; align-items: center;
             border-radius: 50%; position: relative; cursor: pointer;
         }
+        .dock-item:active { transform: scale(0.88); }
         .active-dock {
             color: var(--primary-bright); transform: translateY(-9px);
             text-shadow: 0 0 18px var(--primary);
@@ -483,10 +609,11 @@
 
         .glass-box {
             background: var(--glass-bg); border: var(--border); border-radius: 18px;
-            padding: 18px; margin-bottom: 14px; backdrop-filter: blur(12px);
+            padding: 16px 18px; margin-bottom: 13px; backdrop-filter: blur(12px);
             box-shadow: inset 0 1px 0 rgba(255,255,255,0.06);
+            position: relative;
         }
-        .lb-tab { flex: 1; text-align: center; padding: 10px; cursor: pointer; color: #94a3b8; font-size: 0.8rem; transition: 0.3s; border-radius: 20px; font-weight: 600; }
+        .lb-tab { flex: 1; text-align: center; padding: 10px; cursor: pointer; color: #94a3b8; font-size: 0.8rem; transition: 0.25s; border-radius: 20px; font-weight: 600; }
         .lb-tab.active { background: linear-gradient(135deg, var(--primary), #0284c7); color: #020617; box-shadow: 0 0 14px var(--primary-glow); }
 
         /* --- PROFILE STATS GRID --- */
@@ -495,22 +622,22 @@
         .stat-val { font-family: 'Orbitron'; font-size: 1.45rem; font-weight: 800; color: var(--primary-bright); }
         .stat-lbl { font-size: 0.72rem; color: #94a3b8; margin-top: 4px; letter-spacing: 0.5px; }
 
-        /* --- REPORT MODAL --- */
-        #report-modal {
+        /* --- MODALS (REPORT & ADMIN TAG) --- */
+        .modal-backdrop {
             display: none; position: fixed; inset: 0; z-index: 10003;
-            background: rgba(2, 8, 20, 0.8); backdrop-filter: blur(8px);
+            background: rgba(2, 8, 20, 0.82); backdrop-filter: blur(8px);
             justify-content: center; align-items: center; padding: 20px;
         }
         .modal-box {
-            width: 100%; max-width: 350px; background: #09172e;
+            width: 100%; max-width: 360px; background: #09172e;
             border: 1px solid rgba(125, 211, 252, 0.35); border-radius: 22px;
             padding: 22px; box-shadow: 0 18px 50px rgba(0,0,0,0.75);
+            animation: cardFlowIn 0.22s ease;
         }
         .reason-btn {
             width: 100%; padding: 13px; margin-bottom: 9px; border-radius: 12px;
             background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(125, 211, 252, 0.22);
             color: #e0f2fe; font-weight: 600; font-size: 0.9rem; cursor: pointer; text-align: left;
-            transition: 0.2s;
         }
         .reason-btn:active { background: var(--primary); color: #020617; }
 
@@ -522,7 +649,7 @@
         input:checked + .slider:before { transform: translateX(21px); background-color: var(--primary-bright); box-shadow: 0 0 10px var(--primary); }
 
         #folder-screen { overflow: hidden !important; }
-        #folder-list { flex: 1; overflow-y: auto; width: 100%; min-height: 0; margin-bottom: 15px; padding-right: 5px; }
+        #folder-list { flex: 1; overflow-y: auto; width: 100%; min-height: 0; margin-bottom: 15px; padding-right: 4px; }
         #folder-list::-webkit-scrollbar { width: 5px; }
         #folder-list::-webkit-scrollbar-thumb { background: var(--primary); border-radius: 10px; }
 
@@ -531,7 +658,7 @@
 
         .q-palette { display: flex; gap: 9px; overflow-x: auto; padding: 6px 4px 12px; margin-bottom: 8px; scrollbar-width: none; scroll-behavior: smooth; flex-shrink: 0; }
         .q-palette::-webkit-scrollbar { display: none; }
-        .pal-btn { flex-shrink: 0; width: 42px; height: 42px; border-radius: 12px; background: rgba(12, 28, 54, 0.6); border: 1px solid rgba(125, 211, 252, 0.2); color: #94a3b8; display: flex; align-items: center; justify-content: center; font-family: 'Orbitron'; font-weight: bold; font-size: 0.95rem; cursor: pointer; transition: 0.25s; }
+        .pal-btn { flex-shrink: 0; width: 42px; height: 42px; border-radius: 12px; background: rgba(12, 28, 54, 0.6); border: 1px solid rgba(125, 211, 252, 0.2); color: #94a3b8; display: flex; align-items: center; justify-content: center; font-family: 'Orbitron'; font-weight: bold; font-size: 0.95rem; cursor: pointer; }
         .pal-btn.active { background: linear-gradient(135deg, var(--primary), #0284c7); color: #020617; border-color: var(--primary-bright); transform: scale(1.12); box-shadow: 0 0 15px var(--primary-glow); }
         .pal-btn.solved { background: rgba(52, 211, 153, 0.2); border-color: var(--success); color: var(--success); }
         .pal-btn.wrong { background: rgba(251, 113, 133, 0.2); border-color: var(--danger); color: var(--danger); }
@@ -540,9 +667,8 @@
         .btn-primary-ice {
             width: 100%; padding: 16px; background: linear-gradient(135deg, var(--primary-bright), var(--primary), #0284c7);
             border: none; border-radius: 15px; color: #020617; font-weight: 800; font-family: 'Orbitron';
-            box-shadow: 0 8px 25px var(--primary-glow); cursor: pointer; transition: 0.2s; letter-spacing: 1px;
+            box-shadow: 0 8px 25px var(--primary-glow); cursor: pointer; letter-spacing: 1px;
         }
-        .btn-primary-ice:active { transform: scale(0.98); }
     </style>
 </head>
 <body id="body">
@@ -558,7 +684,7 @@
     <!-- Admin Maintenance Bypass Indicator -->
     <div id="admin-maint-pill">⚠️ MAINTENANCE ON (ADMIN BYPASS)</div>
 
-    <!-- Floating Toast (Streak / Report / Copy Confirmation) -->
+    <!-- Floating Toast -->
     <div id="toast-banner">
         <span id="toast-icon" style="font-size:1.6rem;">🔥</span>
         <div>
@@ -575,7 +701,7 @@
             <p id="maint-reason-txt" style="color:#cbd5e1; font-size:0.9rem; line-height:1.6; margin-bottom:24px;">
                 BSEB Quiz Pro is currently under maintenance. We'll be back online very soon!
             </p>
-            <button class="btn-primary-ice" onclick="checkMaintenanceStatus(true)">🔄 CHECK STATUS</button>
+            <button class="btn-primary-ice tactile-press" onclick="checkMaintenanceStatus(true)">🔄 CHECK STATUS</button>
         </div>
     </div>
 
@@ -592,15 +718,47 @@
     </div>
 
     <!-- Report Wrong Question Modal -->
-    <div id="report-modal">
+    <div id="report-modal" class="modal-backdrop">
         <div class="modal-box">
             <h3 style="font-family:'Orbitron'; color:var(--danger); margin:0 0 6px; font-size:1.05rem;">🚩 REPORT QUESTION</h3>
             <div style="font-size:0.78rem; color:#94a3b8; margin-bottom:16px;">Select the issue to notify Admin instantly:</div>
-            <button class="reason-btn" onclick="submitReport('Wrong Correct Answer')">❌ Wrong Answer Marked</button>
-            <button class="reason-btn" onclick="submitReport('Spelling / Typo Error')">✏️ Spelling / Typo Error</button>
-            <button class="reason-btn" onclick="submitReport('Wrong or Missing Options')">📋 Wrong / Missing Options</button>
-            <button class="reason-btn" onclick="submitReport('Out of Syllabus / Other')">⚠️ Out of Syllabus / Other</button>
-            <button onclick="closeReportModal()" style="width:100%; padding:12px; margin-top:6px; background:transparent; border:1px solid #334155; color:#94a3b8; border-radius:12px; font-family:'Orbitron'; font-size:0.8rem;">CANCEL</button>
+            <button class="reason-btn tactile-press" onclick="submitReport('Wrong Correct Answer')">❌ Wrong Answer Marked</button>
+            <button class="reason-btn tactile-press" onclick="submitReport('Spelling / Typo Error')">✏️ Spelling / Typo Error</button>
+            <button class="reason-btn tactile-press" onclick="submitReport('Wrong or Missing Options')">📋 Wrong / Missing Options</button>
+            <button class="reason-btn tactile-press" onclick="submitReport('Out of Syllabus / Other')">⚠️ Out of Syllabus / Other</button>
+            <button class="tactile-press" onclick="closeReportModal()" style="width:100%; padding:12px; margin-top:6px; background:transparent; border:1px solid #334155; color:#94a3b8; border-radius:12px; font-family:'Orbitron'; font-size:0.8rem;">CANCEL</button>
+        </div>
+    </div>
+
+    <!-- Admin Corner Ribbon Tag Modal -->
+    <div id="tag-modal" class="modal-backdrop">
+        <div class="modal-box">
+            <h3 style="font-family:'Orbitron'; color:var(--primary-bright); margin:0 0 4px; font-size:1.02rem;">🏷️ FOLDER RIBBON TAG</h3>
+            <div id="tag-target-label" style="font-size:0.78rem; color:#94a3b8; margin-bottom:14px;">Item</div>
+
+            <div class="preset-row">
+                <div class="preset-chip" onclick="applyTagPreset('MOST RECOMMENDED', 'gold')">⭐ RECOMMENDED</div>
+                <div class="preset-chip" onclick="applyTagPreset('SPECIAL', 'purple')">🔥 SPECIAL</div>
+                <div class="preset-chip" onclick="applyTagPreset('PYQ', 'red')">📜 PYQ</div>
+                <div class="preset-chip" onclick="applyTagPreset('NEW', 'green')">✨ NEW</div>
+                <div class="preset-chip" onclick="applyTagPreset('IMP', 'cyan')">💎 IMP</div>
+            </div>
+
+            <input type="text" id="tag-text-input" class="tag-text-input" maxlength="18" placeholder="CUSTOM TAG (MAX 18)">
+
+            <div class="color-row" id="tag-color-row">
+                <div class="color-dot selected" data-color="gold" style="background:linear-gradient(135deg,#fde047,#f59e0b);" onclick="selectTagColor('gold', this)"></div>
+                <div class="color-dot" data-color="cyan" style="background:linear-gradient(135deg,#bae6fd,#0ea5e9);" onclick="selectTagColor('cyan', this)"></div>
+                <div class="color-dot" data-color="red" style="background:linear-gradient(135deg,#fda4af,#e11d48);" onclick="selectTagColor('red', this)"></div>
+                <div class="color-dot" data-color="purple" style="background:linear-gradient(135deg,#c4b5fd,#6366f1);" onclick="selectTagColor('purple', this)"></div>
+                <div class="color-dot" data-color="green" style="background:linear-gradient(135deg,#6ee7b7,#10b981);" onclick="selectTagColor('green', this)"></div>
+            </div>
+
+            <button class="btn-primary-ice tactile-press" onclick="saveItemTag()" style="padding:13px; font-size:0.85rem; margin-bottom:8px;">💾 SAVE RIBBON TAG</button>
+            <div style="display:flex; gap:8px;">
+                <button class="tactile-press" onclick="removeItemTag()" style="flex:1; padding:11px; background:rgba(251,113,133,0.14); border:1px solid rgba(251,113,133,0.45); color:#fda4af; border-radius:12px; font-family:'Orbitron'; font-size:0.75rem; font-weight:700;">🗑️ REMOVE</button>
+                <button class="tactile-press" onclick="closeTagModal()" style="flex:1; padding:11px; background:transparent; border:1px solid #334155; color:#94a3b8; border-radius:12px; font-family:'Orbitron'; font-size:0.75rem; font-weight:700;">CANCEL</button>
+            </div>
         </div>
     </div>
 
@@ -639,13 +797,13 @@
         </div>
 
         <div style="margin-top:4px;">
-            <div class="class-btn" onclick="transitionTo(['Class 12'])">
+            <div class="class-btn tactile-press" onclick="transitionTo(['Class 12'])">
                 <div class="class-text">CLASS 12</div>
                 <div style="font-size:0.78rem; color:#94a3b8; margin-top:8px; font-weight:600; letter-spacing:1.5px; position:relative; z-index:2;">❄️ TAP TO ACCESS FROST ARCHIVES</div>
             </div>
 
             <!-- ⚔️ 1v1 FROST BATTLE ENTRY CARD -->
-            <div class="battle-home-btn" onclick="openBattleLobby()">
+            <div class="battle-home-btn tactile-press" onclick="openBattleLobby()">
                 <div style="display:flex; align-items:center; gap:14px;">
                     <span style="font-size:2rem; filter:drop-shadow(0 0 12px rgba(129,140,248,0.7));">⚔️</span>
                     <div>
@@ -657,13 +815,13 @@
             </div>
         </div>
 
-        <div class="glass-box" id="curse-box" style="display:none; border:1px solid rgba(251, 113, 133, 0.6); text-align:center; cursor:pointer; margin-top:18px; background:rgba(251, 113, 133, 0.08);" onclick="startMistakes()">
+        <div class="glass-box tactile-press" id="curse-box" style="display:none; border:1px solid rgba(251, 113, 133, 0.6); text-align:center; cursor:pointer; margin-top:18px; background:rgba(251, 113, 133, 0.08);" onclick="startMistakes()">
             <div style="color:var(--danger); font-family:'Orbitron'; font-size:0.95rem;">🚨 WEAK SPOTS DETECTED</div>
             <div style="font-size:0.84rem; color:#cbd5e1; margin-top:5px;">Review <span id="curse-count" style="font-weight:bold; color:#fff;">0</span> saved mistakes</div>
         </div>
         
         <div id="admin-btn" style="display:none; text-align:center; margin-top:16px;">
-            <button onclick="mode='admin'; nav(['Class 12']);" style="background:rgba(12, 28, 54, 0.8); color:var(--primary-bright); border:1px solid rgba(125, 211, 252, 0.35); padding:9px 22px; border-radius:20px; font-size:0.72rem; font-family:'Orbitron'; cursor:pointer;">⚙️ ADMIN ARCHIVE PANEL</button>
+            <button class="tactile-press" onclick="mode='admin'; nav(['Class 12']);" style="background:rgba(12, 28, 54, 0.8); color:var(--primary-bright); border:1px solid rgba(125, 211, 252, 0.35); padding:10px 22px; border-radius:20px; font-size:0.74rem; font-family:'Orbitron'; cursor:pointer;">⚙️ ADMIN ARCHIVE PANEL</button>
         </div>
 
         <div style="text-align:center; margin-top:28px; font-size:0.72rem; color:#64748b; font-family:'Orbitron'; letter-spacing: 2px;">
@@ -680,11 +838,10 @@
         <h2 style="text-align:center; font-family:'Orbitron'; color:var(--primary-bright); text-shadow:0 0 18px var(--primary-glow); margin-bottom:14px;">⚔️ 1v1 FROST ARENA</h2>
 
         <div style="display:flex; background:rgba(12, 28, 54, 0.65); border-radius:25px; padding:5px; margin-bottom:20px; border:var(--border);">
-            <div class="lb-tab active" id="btab-create" onclick="switchBattleTab('create')">⚔️ Create Room</div>
-            <div class="lb-tab" id="btab-join" onclick="switchBattleTab('join')">🔑 Join Room</div>
+            <div class="lb-tab active tactile-press" id="btab-create" onclick="switchBattleTab('create')">⚔️ Create Room</div>
+            <div class="lb-tab tactile-press" id="btab-join" onclick="switchBattleTab('join')">🔑 Join Room</div>
         </div>
 
-        <!-- CREATE ROOM PANEL -->
         <div id="battle-create-panel">
             <div class="glass-box">
                 <label style="font-size:0.76rem; color:#bae6fd; font-family:'Orbitron'; letter-spacing:1px;">SELECT SUBJECT / TOPIC</label>
@@ -694,16 +851,16 @@
 
                 <label style="font-size:0.76rem; color:#bae6fd; font-family:'Orbitron'; letter-spacing:1px; display:block; margin-top:18px;">QUESTIONS COUNT</label>
                 <div class="time-btn-row" id="b-count-row">
-                    <div class="time-btn" onclick="selectBattleCount(this, 5)">5 Qs</div>
-                    <div class="time-btn active" onclick="selectBattleCount(this, 10)">10 Qs</div>
-                    <div class="time-btn" onclick="selectBattleCount(this, 15)">15 Qs</div>
+                    <div class="time-btn tactile-press" onclick="selectBattleCount(this, 5)">5 Qs</div>
+                    <div class="time-btn active tactile-press" onclick="selectBattleCount(this, 10)">10 Qs</div>
+                    <div class="time-btn tactile-press" onclick="selectBattleCount(this, 15)">15 Qs</div>
                 </div>
 
                 <label style="font-size:0.76rem; color:#bae6fd; font-family:'Orbitron'; letter-spacing:1px; display:block; margin-top:18px;">TIMER PER QUESTION</label>
                 <div class="time-btn-row" id="b-timer-row">
-                    <div class="time-btn" onclick="selectBattleTimer(this, 15)">15s</div>
-                    <div class="time-btn active" onclick="selectBattleTimer(this, 20)">20s</div>
-                    <div class="time-btn" onclick="selectBattleTimer(this, 30)">30s</div>
+                    <div class="time-btn tactile-press" onclick="selectBattleTimer(this, 15)">15s</div>
+                    <div class="time-btn active tactile-press" onclick="selectBattleTimer(this, 20)">20s</div>
+                    <div class="time-btn tactile-press" onclick="selectBattleTimer(this, 30)">30s</div>
                 </div>
             </div>
 
@@ -711,19 +868,18 @@
                 ⚡ <b>Speed Bonus:</b> Answer in first half of timer = <span style="color:var(--gold); font-weight:700;">+3 pts</span>, else <span style="color:var(--primary-bright); font-weight:700;">+2 pts</span>!
             </div>
 
-            <button class="btn-primary-ice" id="btn-create-room" onclick="createBattleRoom()">❄️ CREATE BATTLE ROOM</button>
+            <button class="btn-primary-ice tactile-press" id="btn-create-room" onclick="createBattleRoom()">❄️ CREATE BATTLE ROOM</button>
         </div>
 
-        <!-- JOIN ROOM PANEL -->
         <div id="battle-join-panel" style="display:none;">
             <div class="glass-box" style="text-align:center; padding:24px 18px;">
                 <div style="font-family:'Orbitron'; font-size:0.85rem; color:#bae6fd; letter-spacing:1px;">ENTER 4-DIGIT ROOM CODE</div>
                 <input type="text" id="b-join-code" class="code-input" maxlength="4" inputmode="numeric" placeholder="0000" autocomplete="off">
-                <button class="btn-primary-ice" onclick="joinBattleRoom()">⚔️ JOIN BATTLE</button>
+                <button class="btn-primary-ice tactile-press" onclick="joinBattleRoom()">⚔️ JOIN BATTLE</button>
             </div>
         </div>
 
-        <button onclick="exitBattleToHome()" style="width:100%; padding:14px; background:rgba(12, 28, 54, 0.5); border:var(--border); border-radius:14px; color:#cbd5e1; margin-top:14px; font-weight:600; font-family:'Orbitron'; font-size:0.84rem;">🔙 BACK TO HOME</button>
+        <button class="tactile-press" onclick="exitBattleToHome()" style="width:100%; padding:14px; background:rgba(12, 28, 54, 0.5); border:var(--border); border-radius:14px; color:#cbd5e1; margin-top:14px; font-weight:600; font-family:'Orbitron'; font-size:0.84rem;">🔙 BACK TO HOME</button>
     </div>
 
     <!-- 1v1 WAITING ROOM SCREEN -->
@@ -732,21 +888,20 @@
             <div style="font-family:'Orbitron'; font-size:0.8rem; color:var(--primary); letter-spacing:2px;">⚔️ ROOM CREATED ⚔️</div>
             <div id="b-wait-meta" style="font-size:0.82rem; color:#94a3b8; margin-top:6px;">All Mix • 10 Qs • 20s</div>
 
-            <div class="big-room-code" id="b-room-code" onclick="copyBattleCode()">0000</div>
+            <div class="big-room-code tactile-press" id="b-room-code" onclick="copyBattleCode()">0000</div>
             <div style="font-size:0.74rem; color:#64748b; margin-bottom:18px;">Tap code to copy</div>
 
             <div style="display:inline-flex; align-items:center; background:rgba(56,189,248,0.1); border:1px solid rgba(125,211,252,0.25); padding:8px 16px; border-radius:20px; font-size:0.82rem; color:#e0f2fe; margin-bottom:22px;">
                 <span class="radar-pulse"></span> Waiting for friend to join...
             </div>
 
-            <button class="btn-primary-ice" onclick="shareBattleInvite()" style="margin-bottom:12px;">📤 INVITE FRIEND ON TELEGRAM</button>
-            <button class="stop-btn" onclick="cancelBattleRoom()" style="margin-top:4px;">❌ CANCEL ROOM</button>
+            <button class="btn-primary-ice tactile-press" onclick="shareBattleInvite()" style="margin-bottom:12px;">📤 INVITE FRIEND ON TELEGRAM</button>
+            <button class="stop-btn tactile-press" onclick="cancelBattleRoom()" style="margin-top:4px;">❌ CANCEL ROOM</button>
         </div>
     </div>
 
     <!-- 1v1 LIVE BATTLE GAME SCREEN -->
     <div id="battle-game-screen" class="screen">
-        <!-- Live VS Scoreboard -->
         <div class="vs-board">
             <div class="vs-player">
                 <div class="vs-pname" id="bg-my-name">You</div>
@@ -764,13 +919,11 @@
             </div>
         </div>
 
-        <!-- Dual Progress Bars -->
         <div class="vs-bars">
             <div class="vs-bar-track"><div class="vs-bar-fill-me" id="bg-my-bar"></div></div>
             <div class="vs-bar-track"><div class="vs-bar-fill-opp" id="bg-opp-bar"></div></div>
         </div>
 
-        <!-- Dynamic Ice Timer Bar -->
         <div class="ice-timer-track">
             <div id="bg-ice-bar" class="ice-timer-bar-fill"></div>
         </div>
@@ -807,17 +960,17 @@
             </div>
         </div>
 
-        <button class="btn-primary-ice" onclick="openBattleLobby()" style="margin-bottom:12px;">⚔️ PLAY ANOTHER BATTLE</button>
-        <button onclick="exitBattleToHome()" style="width:100%; padding:15px; background:rgba(12, 28, 54, 0.55); border:var(--border); border-radius:15px; color:#cbd5e1; font-family:'Orbitron'; font-weight:700;">🏠 BACK TO HOME</button>
+        <button class="btn-primary-ice tactile-press" onclick="openBattleLobby()" style="margin-bottom:12px;">⚔️ PLAY ANOTHER BATTLE</button>
+        <button class="tactile-press" onclick="exitBattleToHome()" style="width:100%; padding:15px; background:rgba(12, 28, 54, 0.55); border:var(--border); border-radius:15px; color:#cbd5e1; font-family:'Orbitron'; font-weight:700;">🏠 BACK TO HOME</button>
     </div>
 
     <!-- LEADERBOARD SCREEN -->
     <div id="lb-screen" class="screen">
         <h2 style="text-align:center; color:var(--primary-bright); font-family:'Orbitron'; margin-bottom:18px; text-shadow:0 0 18px var(--primary-glow);">👑 FROZEN THRONE</h2>
         <div style="display:flex; background:rgba(12, 28, 54, 0.6); border-radius:25px; padding:5px; margin-bottom:18px; border:var(--border);">
-            <div class="lb-tab active" onclick="loadLb('daily', this)">Daily</div>
-            <div class="lb-tab" onclick="loadLb('weekly', this)">Weekly</div>
-            <div class="lb-tab" onclick="loadLb('all', this)">Overall</div>
+            <div class="lb-tab active tactile-press" onclick="loadLb('daily', this)">Daily</div>
+            <div class="lb-tab tactile-press" onclick="loadLb('weekly', this)">Weekly</div>
+            <div class="lb-tab tactile-press" onclick="loadLb('all', this)">Overall</div>
         </div>
         <div id="podium-area" class="podium-box"></div>   
         <div id="lb-list"></div>
@@ -873,21 +1026,21 @@
             </div>
         </div>
 
-        <div class="glass-box" onclick="tg.openTelegramLink('https://t.me/errorkid_05')" style="display:flex; align-items:center; cursor:pointer;">
+        <div class="glass-box tactile-press" onclick="tg.openTelegramLink('https://t.me/errorkid_05')" style="display:flex; align-items:center; cursor:pointer;">
             <span style="font-size:1.4rem; margin-right:15px;">📢</span> <span style="font-weight:600;">Join Official Channel</span>
         </div>
-        <div class="glass-box" onclick="tg.openTelegramLink('https://t.me/share/url?url=https://t.me/errorkid_05')" style="display:flex; align-items:center; cursor:pointer;">
+        <div class="glass-box tactile-press" onclick="tg.openTelegramLink('https://t.me/share/url?url=https://t.me/errorkid_05')" style="display:flex; align-items:center; cursor:pointer;">
             <span style="font-size:1.4rem; margin-right:15px;">📤</span> <span style="font-weight:600;">Share App with Friends</span>
         </div>
     </div>
 
     <!-- FOLDER SCREEN -->
     <div id="folder-screen" class="screen">
-        <h3 id="folder-title" style="text-align:center; font-family:'Orbitron'; color:var(--primary-bright); letter-spacing:2px;">❄️ ARCHIVES</h3>
-        <div style="text-align:center; margin-bottom:15px; color:#94a3b8; font-size:0.8rem;">Select one or more chapters</div>
+        <h3 id="folder-title" style="text-align:center; font-family:'Orbitron'; color:var(--primary-bright); letter-spacing:2px; margin-bottom:6px;">❄️ ARCHIVES</h3>
+        <div id="folder-subtitle" style="text-align:center; margin-bottom:14px; color:#94a3b8; font-size:0.78rem;">Select one or more chapters</div>
         <div id="folder-list"></div>
-        <button id="config-btn" class="btn-primary-ice" onclick="handleStartClick()" style="margin-top:16px; display:none;">START PRACTICE</button>
-        <button onclick="transitionTo(null, 'back')" style="width:100%; padding:14px; background:rgba(12, 28, 54, 0.5); border:var(--border); border-radius:14px; color:#cbd5e1; margin-top:10px; font-weight:600; font-family:'Orbitron'; font-size:0.85rem;">BACK</button>
+        <button id="config-btn" class="btn-primary-ice tactile-press" onclick="handleStartClick()" style="margin-top:12px; display:none;">START PRACTICE</button>
+        <button class="tactile-press" onclick="transitionTo(null, 'back')" style="width:100%; padding:14px; background:rgba(12, 28, 54, 0.5); border:var(--border); border-radius:14px; color:#cbd5e1; margin-top:10px; font-weight:600; font-family:'Orbitron'; font-size:0.85rem;">BACK</button>
     </div>
 
     <!-- UNLIMITED SETUP SCREEN -->
@@ -895,9 +1048,9 @@
         <h2 style="text-align:center; color:var(--primary-bright); font-family:'Orbitron'; margin-bottom:10px;">PRACTICE MODE</h2>
         <div style="text-align:center; color:#94a3b8; margin-bottom:28px; font-size:0.9rem;">Choose question sequence</div>
         
-        <button class="btn-primary-ice" onclick="startUnlimited(false)" style="margin-bottom:14px;">➡️ LINE BY LINE</button>
-        <button onclick="startUnlimited(true)" style="width:100%; padding:17px; background:rgba(56, 189, 248, 0.1); border:2px solid var(--primary); border-radius:15px; font-weight:800; color:var(--primary-bright); font-family:'Orbitron'; margin-bottom:14px;">🔀 RANDOM MIX</button>
-        <button onclick="document.getElementById('unlimited-setup-screen').style.display='none'; document.getElementById('folder-screen').style.display='flex';" style="width:100%; padding:14px; background:transparent; border:var(--border); border-radius:14px; color:#94a3b8; margin-top:8px;">CANCEL</button>
+        <button class="btn-primary-ice tactile-press" onclick="startUnlimited(false)" style="margin-bottom:14px;">➡️ LINE BY LINE</button>
+        <button class="tactile-press" onclick="startUnlimited(true)" style="width:100%; padding:17px; background:rgba(56, 189, 248, 0.1); border:2px solid var(--primary); border-radius:15px; font-weight:800; color:var(--primary-bright); font-family:'Orbitron'; margin-bottom:14px;">🔀 RANDOM MIX</button>
+        <button class="tactile-press" onclick="showScreen('folder-screen')" style="width:100%; padding:14px; background:transparent; border:var(--border); border-radius:14px; color:#94a3b8; margin-top:8px;">CANCEL</button>
     </div>
 
     <!-- QUIZ CONFIG SCREEN -->
@@ -915,14 +1068,14 @@
             </div>
             <label style="color:#bae6fd; font-size:0.82rem; display:block; text-align:center; font-weight:bold; margin-top:22px; letter-spacing:1px;">TIMER PER QUESTION</label>
             <div class="time-btn-row" id="time-picker">
-                <div class="time-btn" onclick="selectTime(this, 15)">15s</div>
-                <div class="time-btn active" onclick="selectTime(this, 30)">30s</div>
-                <div class="time-btn" onclick="selectTime(this, 45)">45s</div>
-                <div class="time-btn" onclick="selectTime(this, 60)">60s</div>
+                <div class="time-btn tactile-press" onclick="selectTime(this, 15)">15s</div>
+                <div class="time-btn active tactile-press" onclick="selectTime(this, 30)">30s</div>
+                <div class="time-btn tactile-press" onclick="selectTime(this, 45)">45s</div>
+                <div class="time-btn tactile-press" onclick="selectTime(this, 60)">60s</div>
             </div>
         </div>
-        <button class="btn-primary-ice" onclick="finalStart()" style="margin-top:8px;">❄️ ENTER ARENA</button>
-        <button onclick="document.getElementById('setup-screen').style.display='none'; document.getElementById('folder-screen').style.display='flex';" style="width:100%; padding:14px; background:transparent; border:var(--border); border-radius:14px; color:#94a3b8; margin-top:10px;">CANCEL</button>
+        <button class="btn-primary-ice tactile-press" onclick="finalStart()" style="margin-top:8px;">❄️ ENTER ARENA</button>
+        <button class="tactile-press" onclick="showScreen('folder-screen')" style="width:100%; padding:14px; background:transparent; border:var(--border); border-radius:14px; color:#94a3b8; margin-top:10px;">CANCEL</button>
     </div>
 
     <!-- SOLO GAME SCREEN -->
@@ -945,10 +1098,10 @@
         <div id="opts" style="z-index:2; position:relative;"></div>
 
         <div style="display:flex; gap:10px; margin-top:14px; z-index:2; position:relative;">
-            <button id="skip-btn" onclick="skipQuestion()" style="flex:1; padding:15px; background:rgba(12, 28, 54, 0.6); border:var(--border); color:#cbd5e1; border-radius:13px; font-family:'Orbitron'; font-weight:bold; font-size:0.85rem;">⏭️ SKIP</button>
-            <button id="next-btn" onclick="nextQuestion()" class="btn-primary-ice" style="flex:1; padding:15px; display:none; font-size:0.88rem;">NEXT ➡️</button>
+            <button id="skip-btn" class="tactile-press" onclick="skipQuestion()" style="flex:1; padding:15px; background:rgba(12, 28, 54, 0.6); border:var(--border); color:#cbd5e1; border-radius:13px; font-family:'Orbitron'; font-weight:bold; font-size:0.85rem;">⏭️ SKIP</button>
+            <button id="next-btn" onclick="nextQuestion()" class="btn-primary-ice tactile-press" style="flex:1; padding:15px; display:none; font-size:0.88rem;">NEXT ➡️</button>
         </div>
-        <div class="stop-btn" onclick="finishQuiz()" style="margin-top:10px; z-index:2; position:relative;">🛑 STOP & SUBMIT</div>
+        <div class="stop-btn tactile-press" onclick="finishQuiz()" style="margin-top:10px; z-index:2; position:relative;">🛑 STOP & SUBMIT</div>
     </div>
 
     <!-- SOLO RESULT SCREEN -->
@@ -962,21 +1115,21 @@
             <div class="glass-box" style="padding:15px; margin-bottom:0;"><div style="color:#fff; font-size:1.5rem; font-family:'Orbitron';" id="res-time">0s</div><div style="font-size:0.75rem; color:#94a3b8;">Time Taken</div></div>
             <div class="glass-box" style="padding:15px; margin-bottom:0;"><div style="color:var(--primary-bright); font-size:1.5rem; font-family:'Orbitron';" id="res-total">0</div><div style="font-size:0.75rem; color:#94a3b8;">Questions</div></div>
         </div>
-        <button onclick="showReview()" style="width:100%; padding:16px; background:rgba(56, 189, 248, 0.1); border:1px solid var(--primary); color:var(--primary-bright); font-weight:bold; border-radius:15px; font-family:'Orbitron'; margin-top:20px;">🔍 REVIEW QUIZ</button>
-        <button class="btn-primary-ice" onclick="tab('home', document.querySelectorAll('.dock-item')[0])" style="margin-top:16px; border-radius:30px;">🏠 BACK TO HOME</button>
+        <button class="tactile-press" onclick="showReview()" style="width:100%; padding:16px; background:rgba(56, 189, 248, 0.1); border:1px solid var(--primary); color:var(--primary-bright); font-weight:bold; border-radius:15px; font-family:'Orbitron'; margin-top:20px;">🔍 REVIEW QUIZ</button>
+        <button class="btn-primary-ice tactile-press" onclick="tab('home', document.querySelectorAll('.dock-item')[0])" style="margin-top:16px; border-radius:30px;">🏠 BACK TO HOME</button>
     </div> 
       
     <!-- REVIEW SCREEN -->
     <div id="review-screen" class="screen">
         <h2 style="text-align:center; color:var(--primary-bright); font-family:'Orbitron';">🔍 REVIEW ROOM</h2>
         <div style="display:flex; background:rgba(12, 28, 54, 0.6); border-radius:18px; padding:5px; margin-bottom:15px; border:var(--border);">
-            <div class="lb-tab active" onclick="filterReview('all', this)">All</div>
-            <div class="lb-tab" onclick="filterReview('correct', this)">Correct</div>
-            <div class="lb-tab" onclick="filterReview('incorrect', this)">Incorrect</div>
-            <div class="lb-tab" onclick="filterReview('skipped', this)">Skipped</div>
+            <div class="lb-tab active tactile-press" onclick="filterReview('all', this)">All</div>
+            <div class="lb-tab tactile-press" onclick="filterReview('correct', this)">Correct</div>
+            <div class="lb-tab tactile-press" onclick="filterReview('incorrect', this)">Incorrect</div>
+            <div class="lb-tab tactile-press" onclick="filterReview('skipped', this)">Skipped</div>
         </div>
         <div id="review-list" style="overflow-y:auto; flex:1; margin-bottom:15px; padding-right:5px;"></div>
-        <button onclick="document.getElementById('review-screen').style.display='none'; document.getElementById('result-screen').style.display='flex';" class="stop-btn" style="border-color:rgba(125,211,252,0.35); color:#bae6fd; background:rgba(12,28,54,0.6);">🔙 BACK TO RESULT</button>
+        <button onclick="showScreen('result-screen')" class="stop-btn tactile-press" style="border-color:rgba(125,211,252,0.35); color:#bae6fd; background:rgba(12,28,54,0.6);">🔙 BACK TO RESULT</button>
     </div>
 
     <!-- FLOATING FROSTED DOCK -->
@@ -1021,7 +1174,8 @@
         const urlParams = new URLSearchParams(window.location.search);
         const deepLinkBattleCode = urlParams.get('battle');
 
-        let fullData = {}, path = [], selChaps = [], questions = [];
+        let fullData = {}, folderMeta = { orders: {}, tags: {} };
+        let path = [], selChaps = [], questions = [];
         let mistakes = [], solvedMistakes = [], reviewData = [];
         let curr = 0, score = 0, timer = 30, tInt, wrongCount = 0;
         let mode = 'normal';
@@ -1034,6 +1188,10 @@
         let startTime, endTime;
         let comboStreak = 0;
         let timerWasRunning = false;
+
+        // Admin tag modal state
+        let editingTagItemKey = null;
+        let selectedTagColor = 'gold';
         
         window.selectedTimer = 30; 
         window.isUnlimitedBuffer = false; 
@@ -1051,6 +1209,66 @@
         if(document.getElementById('tog-sound')) { document.getElementById('tog-sound').checked = settings.sound; }
         if(document.getElementById('tog-vib')) { document.getElementById('tog-vib').checked = settings.vib; }
         if(document.getElementById('tog-snow')) { document.getElementById('tog-snow').checked = settings.snow; }
+
+        // ==========================================
+        // ✨ TACTILE RIPPLE + HAPTIC + SCREEN FLOW + KATEX HELPERS
+        // ==========================================
+        function triggerHaptic(style = 'light') {
+            try {
+                if(settings.vib && tg.HapticFeedback) {
+                    tg.HapticFeedback.impactOccurred(style);
+                }
+            } catch(e) {}
+        }
+
+        function showScreen(screenId) {
+            document.querySelectorAll('.screen').forEach(s => {
+                s.style.display = 'none';
+                s.classList.remove('screen-enter');
+            });
+            const el = document.getElementById(screenId);
+            if(el) {
+                el.style.display = 'flex';
+                void el.offsetWidth;
+                el.classList.add('screen-enter');
+            }
+        }
+
+        // Global icy ripple & subtle tap feel on all interactive elements
+        document.addEventListener('pointerdown', (e) => {
+            spawnIceSparkles(e.clientX, e.clientY, 6);
+            const target = e.target.closest('.tactile-press, .opt-btn, .dock-item, .pal-btn, .time-btn, .lb-tab');
+            if(!target) return;
+            triggerHaptic('light');
+
+            const rect = target.getBoundingClientRect();
+            const size = Math.max(rect.width, rect.height) * 0.85;
+            const wave = document.createElement('span');
+            wave.className = 'ripple-wave';
+            wave.style.width = size + 'px';
+            wave.style.height = size + 'px';
+            wave.style.left = (e.clientX - rect.left - size / 2) + 'px';
+            wave.style.top = (e.clientY - rect.top - size / 2) + 'px';
+            target.appendChild(wave);
+            setTimeout(() => wave.remove(), 550);
+        });
+
+        // KaTeX Safe Math Renderer (Textbook Math inside $...$ or $$...$$)
+        function renderMathIn(el) {
+            if(!el) return;
+            try {
+                if(typeof renderMathInElement === 'function') {
+                    renderMathInElement(el, {
+                        delimiters: [
+                            { left: '$$', right: '$$', display: true },
+                            { left: '$', right: '$', display: false }
+                        ],
+                        throwOnError: false,
+                        strict: false
+                    });
+                }
+            } catch(e) {}
+        }
 
         // ==========================================
         // ❄️ 3D DEPTH SNOWFALL + TAP ICE SPARKLES ENGINE
@@ -1100,10 +1318,6 @@
                 });
             }
         }
-
-        document.addEventListener('pointerdown', (e) => {
-            spawnIceSparkles(e.clientX, e.clientY, 7);
-        });
 
         function renderSnow() {
             ctx.clearRect(0, 0, snowCanvas.width, snowCanvas.height);
@@ -1167,7 +1381,7 @@
             document.getElementById('toast-sub').innerText = sub;
             tb.classList.add('show');
             clearTimeout(toastTimer);
-            toastTimer = setTimeout(() => tb.classList.remove('show'), 3600);
+            toastTimer = setTimeout(() => tb.classList.remove('show'), 3200);
         }
 
         function handleMaintenanceState(maint, msg, isAdminUser) {
@@ -1245,8 +1459,7 @@
 
         function openBattleLobby() {
             stopBattlePolling();
-            document.querySelectorAll('.screen').forEach(s => s.style.display = 'none');
-            document.getElementById('battle-lobby-screen').style.display = 'flex';
+            showScreen('battle-lobby-screen');
             let dock = document.querySelector('.dock-container');
             if(dock) dock.style.display = 'none';
             switchBattleTab('create');
@@ -1317,8 +1530,7 @@
 
                 document.getElementById('b-room-code').innerText = d.code;
                 document.getElementById('b-wait-meta').innerText = `${d.topic} • ${d.total_q} Qs • ${battleConfig.timer}s`;
-                document.querySelectorAll('.screen').forEach(s => s.style.display = 'none');
-                document.getElementById('battle-wait-screen').style.display = 'flex';
+                showScreen('battle-wait-screen');
                 startBattlePolling();
             })
             .catch(() => {
@@ -1477,7 +1689,6 @@
             bar.style.width = pct + '%';
             bar.classList.toggle('danger', d.time_left <= 5);
 
-            // Render new question only when index changes
             if(battleState.renderedQIdx !== d.current_idx && d.question) {
                 battleState.renderedQIdx = d.current_idx;
                 battleState.localAnsweredIdx = -1;
@@ -1487,21 +1698,24 @@
                 void qBox.offsetWidth;
                 qBox.classList.add('q-slide-in');
 
-                document.getElementById('bg-q-txt').innerText = d.question.q;
+                const qTxtEl = document.getElementById('bg-q-txt');
+                qTxtEl.innerText = d.question.q;
+                renderMathIn(qTxtEl);
+
                 const optsDiv = document.getElementById('bg-opts');
                 optsDiv.innerHTML = '';
                 document.getElementById('bg-wait-banner').style.display = 'none';
 
                 d.question.opts.forEach((optText, i) => {
                     const btn = document.createElement('div');
-                    btn.className = 'opt-btn';
+                    btn.className = 'opt-btn tactile-press';
                     btn.innerText = optText;
                     btn.onclick = (e) => submitBattleAnswer(d.current_idx, i, btn, e);
                     optsDiv.appendChild(btn);
                 });
+                renderMathIn(optsDiv);
             }
 
-            // If user already answered (or server revealed), ensure visual lock
             if((me.answered || d.reveal) && d.question && d.question.ans !== null) {
                 const allOpts = document.getElementById('bg-opts').querySelectorAll('.opt-btn');
                 allOpts.forEach(o => { o.onclick = null; o.style.pointerEvents = 'none'; });
@@ -1562,8 +1776,7 @@
             const me = d.me || { name: user.first_name, score: 0, correct: 0, fast_hits: 0, xp_reward: 5 };
             const opp = d.opponent || { name: 'Opponent', score: 0, correct: 0, fast_hits: 0 };
 
-            document.querySelectorAll('.screen').forEach(s => s.style.display = 'none');
-            document.getElementById('battle-result-screen').style.display = 'flex';
+            showScreen('battle-result-screen');
 
             const iconEl = document.getElementById('br-icon');
             const titleEl = document.getElementById('br-title');
@@ -1601,7 +1814,7 @@
         }
 
         // ==========================================
-        // 🧊 SOLO QUIZ, ARCHIVES, LEADERBOARD & STATS
+        // 🧊 SOLO QUIZ, ARCHIVES, ADMIN REORDER + TAGS, COUNTS & LEADERBOARD
         // ==========================================
         function transitionTo(p, action) {
             let isDoorTransition = (action !== 'back') || (action === 'back' && path.length <= 1);
@@ -1611,17 +1824,17 @@
                 if(door) door.classList.add('door-closed');
                 setTimeout(() => {
                     if(action === 'back') { back(); } else { nav(p); }
-                    setTimeout(() => { if(door) door.classList.remove('door-closed'); }, 450);
-                }, 550);
+                    setTimeout(() => { if(door) door.classList.remove('door-closed'); }, 420);
+                }, 520);
             } else {
                 let folderScreen = document.getElementById('folder-screen');
-                folderScreen.style.transition = 'opacity 0.2s';
+                folderScreen.style.transition = 'opacity 0.18s';
                 folderScreen.style.opacity = '0';
                 setTimeout(() => {
                     back();
                     folderScreen.style.opacity = '1';
-                    setTimeout(() => { folderScreen.style.transition = ''; }, 200);
-                }, 200);
+                    setTimeout(() => { folderScreen.style.transition = ''; }, 180);
+                }, 180);
             }
         }
     
@@ -1632,6 +1845,12 @@
                 if(d.maintenance) { handleMaintenanceState(true, d.message, false); return; }
                 fullData = d;
             }).catch(e => console.log("DB Get Error", e));
+
+            fetch('/api/folder_meta?lang=en')
+            .then(r=>r.json())
+            .then(m => {
+                if(m && m.orders) folderMeta = m;
+            }).catch(() => {});
 
             fetch('/api/user/sync', {
                 method:'POST', 
@@ -1686,9 +1905,8 @@
 
         function tab(t, btn) {
             stopBattlePolling();
-            document.querySelectorAll('.screen').forEach(s=>s.style.display='none');
             let targetId = t==='profile' ? 'profile-screen' : (t==='lb' ? 'lb-screen' : 'home-screen');
-            if(document.getElementById(targetId)) { document.getElementById(targetId).style.display='flex'; }
+            showScreen(targetId);
             document.querySelectorAll('.dock-item').forEach(d=>d.classList.remove('active-dock'));
             if(btn) { btn.classList.add('active-dock'); }
             if(t==='lb') { loadLb('daily'); }
@@ -1698,8 +1916,7 @@
 
         function nav(p) { 
             path=p; 
-            document.querySelectorAll('.screen').forEach(s=>s.style.display='none');
-            if(document.getElementById('folder-screen')) { document.getElementById('folder-screen').style.display='flex'; }
+            showScreen('folder-screen');
             renderFolder(); 
             let dock = document.querySelector('.dock-container');
             if(dock) dock.style.display = 'none';
@@ -1713,44 +1930,327 @@
                 switchTheme('home'); tab('home', homeBtn);
             } 
         }
-        
+
+        // Recursive counter for Folder / Sub-folder / Chapter stats
+        function countNodeStats(node) {
+            if(!node || typeof node !== 'object') return { folders: 0, chapters: 0, questions: 0 };
+            if(Array.isArray(node.data)) {
+                return { folders: 0, chapters: 1, questions: node.data.length };
+            }
+            let folders = 0, chapters = 0, questions = 0;
+            for(const k of Object.keys(node)) {
+                const child = node[k];
+                if(child && Array.isArray(child.data)) {
+                    chapters += 1;
+                    questions += child.data.length;
+                } else if(child && typeof child === 'object') {
+                    folders += 1;
+                    const sub = countNodeStats(child);
+                    chapters += sub.chapters;
+                    questions += sub.questions;
+                }
+            }
+            return { folders, chapters, questions };
+        }
+
+        function getOrderedKeysForPath(pathArr, rawKeys) {
+            const pathKey = pathArr.join('/');
+            const savedOrder = (folderMeta.orders && folderMeta.orders[pathKey]) ? folderMeta.orders[pathKey] : [];
+            if(!savedOrder.length) return [...rawKeys].sort((a, b) => a.localeCompare(b));
+            const orderMap = {};
+            savedOrder.forEach((name, idx) => { orderMap[name] = idx; });
+            return [...rawKeys].sort((a, b) => {
+                const ia = orderMap[a] !== undefined ? orderMap[a] : 999999;
+                const ib = orderMap[b] !== undefined ? orderMap[b] : 999999;
+                if(ia !== ib) return ia - ib;
+                return a.localeCompare(b);
+            });
+        }
+
+        function getRibbonHtml(itemKey) {
+            const tag = folderMeta.tags && folderMeta.tags[itemKey];
+            if(!tag || !tag.text) return '';
+            const col = ['gold','cyan','red','purple','green'].includes(tag.color) ? tag.color : 'gold';
+            const safeText = String(tag.text).replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            return `<div class="corner-ribbon ribbon-${col}">${safeText}</div>`;
+        }
+
+        function persistOrder(pathArr, orderedKeys) {
+            const pathKey = pathArr.join('/');
+            if(!folderMeta.orders) folderMeta.orders = {};
+            folderMeta.orders[pathKey] = orderedKeys;
+
+            fetch('/api/admin/folder_meta', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    uid: user.id,
+                    lang: 'en',
+                    action: 'reorder',
+                    path_key: pathKey,
+                    order: orderedKeys
+                })
+            }).then(r => r.json()).then(d => {
+                if(d.status === 'ok') showToast('✅', 'ORDER SAVED', 'New folder order synced live!');
+            }).catch(() => {});
+        }
+
+        function moveAdminItem(keys, idx, delta) {
+            const newIdx = idx + delta;
+            if(newIdx < 0 || newIdx >= keys.length) return;
+            const copy = [...keys];
+            const [moved] = copy.splice(idx, 1);
+            copy.splice(newIdx, 0, moved);
+            persistOrder(path, copy);
+            renderFolder();
+        }
+
+        // Touch-friendly drag reorder for Admin mode
+        let dragState = null;
+        function attachTouchDrag(handleEl, rowEl, listEl, currentKeys) {
+            handleEl.addEventListener('pointerdown', (e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                handleEl.setPointerCapture(e.pointerId);
+                rowEl.classList.add('dragging-row');
+                dragState = {
+                    pointerId: e.pointerId,
+                    row: rowEl,
+                    list: listEl,
+                    keys: [...currentKeys]
+                };
+                triggerHaptic('medium');
+            });
+
+            handleEl.addEventListener('pointermove', (e) => {
+                if(!dragState || dragState.pointerId !== e.pointerId) return;
+                e.preventDefault();
+                const siblings = Array.from(dragState.list.children).filter(el => el !== dragState.row);
+                for(const sib of siblings) {
+                    const box = sib.getBoundingClientRect();
+                    const midY = box.top + box.height / 2;
+                    if(e.clientY < midY) {
+                        if(sib.previousSibling !== dragState.row) {
+                            dragState.list.insertBefore(dragState.row, sib);
+                            triggerHaptic('light');
+                        }
+                        return;
+                    }
+                }
+                if(dragState.list.lastElementChild !== dragState.row) {
+                    dragState.list.appendChild(dragState.row);
+                    triggerHaptic('light');
+                }
+            });
+
+            const finishDrag = (e) => {
+                if(!dragState || dragState.pointerId !== e.pointerId) return;
+                dragState.row.classList.remove('dragging-row');
+                const newOrder = Array.from(dragState.list.children).map(el => el.dataset.key).filter(Boolean);
+                dragState = null;
+                persistOrder(path, newOrder);
+                renderFolder();
+            };
+            handleEl.addEventListener('pointerup', finishDrag);
+            handleEl.addEventListener('pointercancel', finishDrag);
+        }
+
+        function openTagModal(itemName) {
+            editingTagItemKey = path.concat([itemName]).join('/');
+            document.getElementById('tag-target-label').innerText = `Target: ${itemName}`;
+            const existing = (folderMeta.tags && folderMeta.tags[editingTagItemKey]) ? folderMeta.tags[editingTagItemKey] : null;
+            document.getElementById('tag-text-input').value = existing ? existing.text : '';
+            selectedTagColor = existing ? existing.color : 'gold';
+
+            document.querySelectorAll('#tag-color-row .color-dot').forEach(dot => {
+                dot.classList.toggle('selected', dot.dataset.color === selectedTagColor);
+            });
+            document.getElementById('tag-modal').style.display = 'flex';
+        }
+
+        function closeTagModal() {
+            document.getElementById('tag-modal').style.display = 'none';
+            editingTagItemKey = null;
+        }
+
+        function applyTagPreset(text, color) {
+            document.getElementById('tag-text-input').value = text;
+            selectedTagColor = color;
+            document.querySelectorAll('#tag-color-row .color-dot').forEach(dot => {
+                dot.classList.toggle('selected', dot.dataset.color === color);
+            });
+        }
+
+        function selectTagColor(color, el) {
+            selectedTagColor = color;
+            document.querySelectorAll('#tag-color-row .color-dot').forEach(dot => dot.classList.remove('selected'));
+            el.classList.add('selected');
+        }
+
+        function saveItemTag() {
+            if(!editingTagItemKey) return;
+            const txt = (document.getElementById('tag-text-input').value || '').trim().toUpperCase().slice(0, 18);
+            if(!txt) return removeItemTag();
+
+            if(!folderMeta.tags) folderMeta.tags = {};
+            folderMeta.tags[editingTagItemKey] = { text: txt, color: selectedTagColor };
+
+            fetch('/api/admin/folder_meta', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    uid: user.id,
+                    lang: 'en',
+                    action: 'set_tag',
+                    item_key: editingTagItemKey,
+                    text: txt,
+                    color: selectedTagColor
+                })
+            }).then(r => r.json()).then(d => {
+                if(d.status === 'ok') {
+                    showToast('🏷️', 'TAG SAVED!', `Ribbon "${txt}" applied`);
+                    renderFolder();
+                }
+            }).catch(() => {});
+            closeTagModal();
+        }
+
+        function removeItemTag() {
+            if(!editingTagItemKey) return;
+            if(folderMeta.tags) delete folderMeta.tags[editingTagItemKey];
+
+            fetch('/api/admin/folder_meta', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    uid: user.id,
+                    lang: 'en',
+                    action: 'set_tag',
+                    item_key: editingTagItemKey,
+                    text: ''
+                })
+            }).then(r => r.json()).then(d => {
+                if(d.status === 'ok') {
+                    showToast('🗑️', 'TAG REMOVED', 'Corner ribbon cleared');
+                    renderFolder();
+                }
+            }).catch(() => {});
+            closeTagModal();
+        }
+
+        function buildAdminControls(parentRow, itemName, orderedKeys, idx, listEl) {
+            const handle = document.createElement('span');
+            handle.className = 'drag-handle';
+            handle.innerText = '☰';
+            handle.title = 'Drag to reorder';
+            parentRow.insertBefore(handle, parentRow.firstChild);
+            attachTouchDrag(handle, parentRow, listEl, orderedKeys);
+
+            const bar = document.createElement('div');
+            bar.className = 'admin-ctrl-bar';
+
+            const upBtn = document.createElement('div');
+            upBtn.className = 'admin-mini-btn';
+            upBtn.innerText = '⬆️';
+            upBtn.onclick = (e) => { e.stopPropagation(); moveAdminItem(orderedKeys, idx, -1); };
+
+            const dnBtn = document.createElement('div');
+            dnBtn.className = 'admin-mini-btn';
+            dnBtn.innerText = '⬇️';
+            dnBtn.onclick = (e) => { e.stopPropagation(); moveAdminItem(orderedKeys, idx, 1); };
+
+            const tagBtn = document.createElement('div');
+            tagBtn.className = 'admin-mini-btn';
+            tagBtn.innerText = '🏷️';
+            tagBtn.onclick = (e) => { e.stopPropagation(); openTagModal(itemName); };
+
+            const delBtn = document.createElement('div');
+            delBtn.className = 'admin-mini-btn del';
+            delBtn.innerText = '🗑️';
+            delBtn.onclick = (e) => { e.stopPropagation(); deleteItem(itemName); };
+
+            bar.appendChild(upBtn);
+            bar.appendChild(dnBtn);
+            bar.appendChild(tagBtn);
+            bar.appendChild(delBtn);
+            parentRow.appendChild(bar);
+        }
+
         function renderFolder() {
             let ref = fullData; path.forEach(k=> ref = ref ? ref[k] : null);
             let list = document.getElementById('folder-list'); if(!list) return;
             list.innerHTML='';
             if(document.getElementById('folder-title')) {
-                document.getElementById('folder-title').innerText = "❄️ " + (path[path.length - 1] || "ARCHIVES").toUpperCase();
+                const adminPrefix = mode === 'admin' ? '⚙️ ADMIN • ' : '❄️ ';
+                document.getElementById('folder-title').innerText = adminPrefix + (path[path.length - 1] || "ARCHIVES").toUpperCase();
+            }
+            if(document.getElementById('folder-subtitle')) {
+                document.getElementById('folder-subtitle').innerText = mode === 'admin'
+                    ? 'Drag ☰ or tap ⬆️⬇️ to reorder • Tap 🏷️ for corner tags'
+                    : 'Select one or more chapters';
             }
             if(!ref) return;
             
-            let keys = Object.keys(ref);
+            let rawKeys = Object.keys(ref);
+            let keys = getOrderedKeysForPath(path, rawKeys);
             let isFile = keys.length > 0 && ref[keys[0]] && Array.isArray(ref[keys[0]].data); 
 
             if(isFile) {
-                document.getElementById('config-btn').style.display='block';
-                keys.forEach(k=>{
-                    let d = document.createElement('div'); d.className = 'opt-btn show-check'; d.innerHTML = `<div class="check-circle">✓</div> ${k}`;
+                document.getElementById('config-btn').style.display = (mode === 'admin') ? 'none' : 'block';
+                keys.forEach((k, idx) => {
+                    const itemKey = path.concat([k]).join('/');
+                    const qCount = (ref[k] && Array.isArray(ref[k].data)) ? ref[k].data.length : 0;
+                    const modeTag = (ref[k] && ref[k].mode === 'unlimited') ? ' • ♾️ Practice' : '';
+
+                    let d = document.createElement('div');
+                    d.className = 'opt-btn show-check tactile-press has-ribbon flow-card';
+                    d.style.animationDelay = `${Math.min(idx * 35, 280)}ms`;
+                    d.dataset.key = k;
+                    d.innerHTML = `
+                        ${getRibbonHtml(itemKey)}
+                        <div class="check-circle">✓</div>
+                        <div class="item-main-col">
+                            <div class="item-title-txt">${k}</div>
+                            <div class="item-sub-count">📝 ${qCount} Question${qCount === 1 ? '' : 's'}${modeTag}</div>
+                        </div>
+                    `;
                     if(selChaps.includes(k)) { d.classList.add('selected-opt'); }
                     d.onclick = function() {
+                        if(mode === 'admin') return;
                         if(selChaps.includes(k)) { selChaps = selChaps.filter(x=>x!=k); this.classList.remove('selected-opt'); } 
                         else { selChaps.push(k); this.classList.add('selected-opt'); }
                     };
-                    if(mode==='admin') addDelBtn(d, k); list.appendChild(d);
+                    if(mode==='admin') buildAdminControls(d, k, keys, idx, list);
+                    list.appendChild(d);
                 });
             } else {
                 document.getElementById('config-btn').style.display='none';
-                keys.forEach(k=>{
-                    let d = document.createElement('div'); d.className = 'glass-box'; d.style.display='flex'; d.style.alignItems='center'; d.style.cursor='pointer';
-                    d.innerHTML = `<span style="font-size:1.5rem; margin-right:15px;">🧊</span> <span style="font-weight:600; color:#e0f2fe;">${k}</span>`;
+                keys.forEach((k, idx) => {
+                    const itemKey = path.concat([k]).join('/');
+                    const stats = countNodeStats(ref[k]);
+                    let subParts = [];
+                    if(stats.folders > 0) subParts.push(`${stats.folders} Folder${stats.folders === 1 ? '' : 's'}`);
+                    if(stats.chapters > 0) subParts.push(`${stats.chapters} Chapter${stats.chapters === 1 ? '' : 's'}`);
+                    subParts.push(`${stats.questions} Qs`);
+
+                    let d = document.createElement('div');
+                    d.className = 'glass-box tactile-press has-ribbon flow-card';
+                    d.style.display='flex'; d.style.alignItems='center'; d.style.cursor='pointer';
+                    d.style.animationDelay = `${Math.min(idx * 35, 280)}ms`;
+                    d.dataset.key = k;
+                    d.innerHTML = `
+                        ${getRibbonHtml(itemKey)}
+                        <span style="font-size:1.55rem; margin-right:14px; flex-shrink:0;">🧊</span>
+                        <div class="item-main-col">
+                            <div class="item-title-txt">${k}</div>
+                            <div class="item-sub-count">📂 ${subParts.join(' • ')}</div>
+                        </div>
+                    `;
                     d.onclick = ()=> { path.push(k); renderFolder(); };
-                    if(mode==='admin') addDelBtn(d, k); list.appendChild(d);
+                    if(mode==='admin') buildAdminControls(d, k, keys, idx, list);
+                    list.appendChild(d);
                 });
             }
-        }
-
-        function addDelBtn(parent, targetName) {
-            let del = document.createElement('span'); del.innerText = '🗑️'; del.style.marginLeft='auto'; del.style.cursor='pointer';
-            del.onclick = (e) => { e.stopPropagation(); deleteItem(targetName); }; parent.appendChild(del);
         }
 
         function selectTime(btn, time) {
@@ -1762,14 +2262,13 @@
             if(selChaps.length===0) return tg.showAlert("Select chapters!");
             let ref = fullData; path.forEach(k=> ref=ref[k]); let firstChap = selChaps[0]; 
             if(ref[firstChap] && ref[firstChap].mode === 'unlimited') {
-                document.querySelectorAll('.screen').forEach(s=>s.style.display='none');
-                document.getElementById('unlimited-setup-screen').style.display='flex';
+                showScreen('unlimited-setup-screen');
             } else { showSetup(); }
         }
 
         function startUnlimited(isRandom) {
             window.isUnlimitedBuffer = true; window.isRandomChoice = isRandom;
-            document.getElementById('unlimited-setup-screen').style.display = 'none'; showSetup();
+            showSetup();
         }
 
         function showSetup() {
@@ -1792,7 +2291,7 @@
             }
             picker.innerHTML += '<div style="height:50px;"></div>'; 
             setTimeout(updatePickerGlow, 100); 
-            document.getElementById('folder-screen').style.display='none'; document.getElementById('setup-screen').style.display='flex';
+            showScreen('setup-screen');
         }
 
         function updatePickerGlow() {
@@ -1834,7 +2333,7 @@
 
         function startEngine() {
             switchTheme('quiz');
-            document.querySelectorAll('.screen').forEach(s=>s.style.display='none'); document.getElementById('game-screen').style.display='flex';
+            showScreen('game-screen');
             let dock = document.querySelector('.dock-container'); if(dock) dock.style.display = 'none';
             curr=0; score=0; mistakes=[]; solvedMistakes=[]; wrongCount=0; comboStreak=0; startTime = new Date();
             document.getElementById('curr-score').innerText = 0;
@@ -1878,14 +2377,19 @@
             void mainBox.offsetWidth;
             mainBox.classList.add('q-slide-in');
 
-            document.getElementById('q-txt').innerText = q.q; renderPalette(); 
+            const qTxtEl = document.getElementById('q-txt');
+            qTxtEl.innerText = q.q;
+            renderMathIn(qTxtEl);
+            renderPalette(); 
+
             let optsDiv = document.getElementById('opts'); optsDiv.innerHTML='';
             let alreadyAnswered = reviewData[curr] && reviewData[curr].user_ans !== null;
             
             q.opts.forEach((o, i)=>{
-                let d = document.createElement('div'); d.className='opt-btn'; d.innerText=o;
+                let d = document.createElement('div'); d.className='opt-btn tactile-press'; d.innerText=o;
                 if(!alreadyAnswered) { d.onclick = (e) => check(i, d, e); } optsDiv.appendChild(d);
             });
+            renderMathIn(optsDiv);
 
             if (alreadyAnswered) {
                 let uAns = reviewData[curr].user_ans; let cAns = reviewData[curr].ans; let allOpts = optsDiv.querySelectorAll('.opt-btn');
@@ -2034,7 +2538,7 @@
             });
             let correct = Math.max(0, attempted - wrongCount);
             let acc = attempted > 0 ? Math.round((correct / attempted) * 100) : 0;
-            switchTheme('home'); document.getElementById('game-screen').style.display='none'; document.getElementById('result-screen').style.display='flex';
+            switchTheme('home'); showScreen('result-screen');
             document.getElementById('final-score').innerText = score > 0 ? "+" + score : score;
             document.getElementById('res-acc').innerText = acc + "%"; document.getElementById('res-wrong').innerText = wrongCount;
             document.getElementById('res-time').innerText = duration + "s"; document.getElementById('res-total').innerText = questions.length;
@@ -2058,20 +2562,34 @@
                 list.innerHTML=''; podium.innerHTML='';
                 let top3 = d.top.slice(0, 3); let rest = d.top.slice(3); let html = '';
                 const makeCard = (u, rank) => {
-                    if(!u) return ''; let pic = "https://cdn-icons-png.flaticon.com/512/3135/3135715.png"; 
-                    return `<div class="podium-item rank-${rank}-box">
+                    if(!u) return '';
+                    let pic = "https://cdn-icons-png.flaticon.com/512/3135/3135715.png";
+                    let streakHtml = (u.streak && u.streak > 0) ? `<div class="p-streak">🔥 ${u.streak}d</div>` : '';
+                    return `<div class="podium-item rank-${rank}-box flow-card">
                         ${rank === 1 ? '<div class="crown">👑</div>' : ''}
                         <div class="p-avatar-box"><img class="p-img" src="${pic}"><div class="p-badge">${rank}</div></div>
                         <div class="p-pedestal">
                             <div class="p-name">${u.name}</div>
                             <div class="p-score">${u.score}</div>
+                            ${streakHtml}
                         </div>
                     </div>`;
                 };
                 if(top3[1]) html += makeCard(top3[1], 2); if(top3[0]) html += makeCard(top3[0], 1); if(top3[2]) html += makeCard(top3[2], 3); podium.innerHTML = html;
-                rest.forEach(u => {
-                    let div = document.createElement('div'); div.className = `rank-card`; div.style.color = '#cbd5e1';
-                    div.innerHTML = `<span style="font-weight:700; width:34px; color:var(--primary-bright);">#${u.rank}</span><span style="flex:1; margin-left:8px;">${u.name}</span><span style="font-family:'Orbitron'; font-weight:bold; color:var(--primary-bright);">${u.score}</span>`;
+                rest.forEach((u, idx) => {
+                    let div = document.createElement('div');
+                    div.className = 'rank-card flow-card';
+                    div.style.color = '#cbd5e1';
+                    div.style.animationDelay = `${Math.min(idx * 25, 250)}ms`;
+                    let streakBadge = (u.streak && u.streak > 0) ? `<span class="lb-streak-pill">🔥 ${u.streak}d</span>` : '';
+                    div.innerHTML = `
+                        <span style="font-weight:700; width:34px; color:var(--primary-bright);">#${u.rank}</span>
+                        <span style="flex:1; margin-left:6px; display:flex; align-items:center; min-width:0;">
+                            <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${u.name}</span>
+                            ${streakBadge}
+                        </span>
+                        <span style="font-family:'Orbitron'; font-weight:bold; color:var(--primary-bright); margin-left:8px;">${u.score}</span>
+                    `;
                     list.appendChild(div);
                 });
                 if(d.top.length === 0) { list.innerHTML = '<div style="text-align:center; margin-top:20px; color:#64748b;">No data yet!</div>'; }
@@ -2097,7 +2615,7 @@
         }
 
         function showReview() {
-            document.querySelectorAll('.screen').forEach(s=>s.style.display='none'); document.getElementById('review-screen').style.display='flex';
+            showScreen('review-screen');
             let tabs = document.getElementById('review-screen').querySelectorAll('.lb-tab'); tabs.forEach(t => t.classList.remove('active')); if(tabs[0]) tabs[0].classList.add('active');
             renderReviewData('all'); let dock = document.querySelector('.dock-container'); if(dock) dock.style.display = 'none';
         }
@@ -2124,8 +2642,10 @@
                     html += `<div style="padding:10px; margin-bottom:6px; border-radius:10px; background:${bg}; border:${border}; color:${color}; font-size:0.86rem;">${opt}</div>`;
                 });
                 if(item.user_ans === -1) { html += `<div style="margin-top:10px; color:var(--gold); font-size:0.8rem; font-weight:bold; text-align:center;">⚠️ SKIPPED</div>`; }
-                div.innerHTML = html; list.appendChild(div);
+                div.innerHTML = html;
+                list.appendChild(div);
             });
+            renderMathIn(list);
         }
     </script>
 </body>
