@@ -25,7 +25,7 @@
             --danger: #fb7185;
             --success: #34d399;
             --text: #f0f9ff;
-            --glass-bg: rgba(12, 28, 54, 0.58);
+            --glass-bg: rgba(10, 24, 48, 0.88);
             --border: 1px solid rgba(125, 211, 252, 0.22);
             --safe-top: 0px;
             --safe-bottom: 0px;
@@ -70,11 +70,11 @@
 
         .tactile-press {
             position: relative; overflow: hidden;
-            transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease, border-color 0.2s ease, background 0.2s ease !important;
+            will-change: transform;
+            transition: transform 0.13s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.15s ease !important;
         }
         .tactile-press:active {
-            transform: scale(0.955) translateY(1.5px) !important;
-            box-shadow: 0 3px 12px rgba(0, 0, 0, 0.45), inset 0 0 18px rgba(56, 189, 248, 0.16) !important;
+            transform: scale(0.962) translateY(1px) !important;
         }
 
         @keyframes screenGlideIn {
@@ -173,16 +173,16 @@
             background: radial-gradient(circle at 50% 0%, #0c2448 0%, var(--bg-home) 70%);
         }
         .aurora-wave {
-            position: absolute; top: -35%; left: -25%; width: 150%; height: 65%;
-            background: linear-gradient(90deg, rgba(56, 189, 248, 0) 0%, rgba(56, 189, 248, 0.22) 25%, rgba(45, 212, 191, 0.2) 50%, rgba(129, 140, 248, 0.18) 75%, rgba(56, 189, 248, 0) 100%);
-            filter: blur(55px); border-radius: 50%;
-            animation: auroraDrift 14s ease-in-out infinite alternate;
-            will-change: transform;
+            position: absolute; top: -25%; left: -20%; width: 140%; height: 58%;
+            background: radial-gradient(ellipse at 50% 40%, rgba(56, 189, 248, 0.22) 0%, rgba(45, 212, 191, 0.10) 42%, transparent 72%);
+            border-radius: 50%;
+            animation: auroraDrift 16s ease-in-out infinite alternate;
+            will-change: transform; transform: translateZ(0);
         }
         .aurora-wave.w2 {
-            top: -25%; left: -10%; opacity: 0.7;
-            background: linear-gradient(120deg, rgba(129, 140, 248, 0.18) 0%, rgba(56, 189, 248, 0.24) 50%, rgba(14, 165, 233, 0) 100%);
-            animation: auroraDrift2 18s ease-in-out infinite alternate-reverse;
+            top: -18%; left: -10%; opacity: 0.75;
+            background: radial-gradient(ellipse at 55% 45%, rgba(129, 140, 248, 0.18) 0%, rgba(56, 189, 248, 0.12) 45%, transparent 72%);
+            animation: auroraDrift2 20s ease-in-out infinite alternate-reverse;
         }
         @keyframes auroraDrift {
             0% { transform: translate(-6%, 0) rotate(-6deg) scale(1); }
@@ -392,7 +392,7 @@
             border: 1px solid rgba(125, 211, 252, 0.45); border-radius: 24px; text-align: center;
             box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), 0 0 28px rgba(56, 189, 248, 0.16);
             cursor: pointer; position: relative; overflow: hidden;
-            backdrop-filter: blur(12px);
+            transform: translateZ(0);
         }
         .class-btn::before {
             content: ''; position: absolute; top: 0; left: -120%; width: 60%; height: 100%;
@@ -414,7 +414,7 @@
             display: flex; align-items: center; justify-content: space-between;
             cursor: pointer; position: relative; overflow: hidden;
             box-shadow: 0 10px 28px rgba(0,0,0,0.45), 0 0 24px rgba(129, 140, 248, 0.22);
-            backdrop-filter: blur(12px);
+            transform: translateZ(0);
         }
         .battle-live-tag {
             background: linear-gradient(135deg, #818cf8, #38bdf8); color: #020617;
@@ -514,7 +514,7 @@
         .q-container {
             background: var(--glass-bg); border: 1px solid rgba(125, 211, 252, 0.28);
             border-radius: 20px; padding: 22px; padding-top: 38px; margin-bottom: 18px;
-            position: relative; overflow: hidden; backdrop-filter: blur(14px);
+            position: relative; overflow: hidden; contain: layout style paint;
             box-shadow: 0 10px 30px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.08);
             flex-shrink: 0;
         }
@@ -534,8 +534,7 @@
             width: 100%; padding: 16px 18px; margin-bottom: 11px;
             background: rgba(12, 28, 54, 0.5); border: 1px solid rgba(125, 211, 252, 0.16);
             border-radius: 15px; color: #e0f2fe; font-size: 0.98rem;
-            display: flex; align-items: center; flex-shrink: 0; backdrop-filter: blur(10px);
-            cursor: pointer; position: relative; overflow: hidden;
+            display: flex; align-items: center; flex-shrink: 0; cursor: pointer; position: relative; overflow: hidden; contain: layout style paint;
         }
 
         .float-score { position: fixed; font-family: 'Orbitron', sans-serif; font-weight: 900; font-size: 1.55rem; pointer-events: none; z-index: 10000; animation: floatUp 0.9s ease-out forwards; text-shadow: 0 0 16px rgba(56, 189, 248, 0.8); white-space: nowrap; }
@@ -556,7 +555,7 @@
         .rank-card {
             display: flex; justify-content: space-between; align-items: center; padding: 14px 16px;
             margin-bottom: 9px; background: var(--glass-bg); border: var(--border);
-            border-radius: 14px; font-size: 0.9rem; backdrop-filter: blur(10px);
+            border-radius: 14px; font-size: 0.9rem; contain: layout style paint;
         }
         .podium-box { display: flex; justify-content: center; align-items: flex-end; margin-bottom: 28px; margin-top: 26px; gap: 12px; }
         .podium-item { text-align: center; position: relative; display: flex; flex-direction: column; align-items: center; flex: 1; max-width: 112px; }
@@ -609,7 +608,7 @@
 
         .glass-box {
             background: var(--glass-bg); border: var(--border); border-radius: 18px;
-            padding: 16px 18px; margin-bottom: 13px; backdrop-filter: blur(12px);
+            padding: 16px 18px; margin-bottom: 13px; contain: layout style paint;
             box-shadow: inset 0 1px 0 rgba(255,255,255,0.06);
             position: relative;
         }
@@ -618,7 +617,7 @@
 
         /* --- PROFILE STATS GRID --- */
         .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
-        .stat-tile { background: var(--glass-bg); border: var(--border); border-radius: 16px; padding: 15px 12px; text-align: center; backdrop-filter: blur(12px); }
+        .stat-tile { background: var(--glass-bg); border: var(--border); border-radius: 16px; padding: 15px 12px; text-align: center; }
         .stat-val { font-family: 'Orbitron'; font-size: 1.45rem; font-weight: 800; color: var(--primary-bright); }
         .stat-lbl { font-size: 0.72rem; color: #94a3b8; margin-top: 4px; letter-spacing: 0.5px; }
 
@@ -649,7 +648,7 @@
         input:checked + .slider:before { transform: translateX(21px); background-color: var(--primary-bright); box-shadow: 0 0 10px var(--primary); }
 
         #folder-screen { overflow: hidden !important; }
-        #folder-list { flex: 1; overflow-y: auto; width: 100%; min-height: 0; margin-bottom: 15px; padding-right: 4px; }
+        #folder-list { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; width: 100%; min-height: 0; margin-bottom: 15px; padding-right: 4px; transform: translateZ(0); }
         #folder-list::-webkit-scrollbar { width: 5px; }
         #folder-list::-webkit-scrollbar-thumb { background: var(--primary); border-radius: 10px; }
 
@@ -1199,6 +1198,11 @@
 
         const sfxClick = new Audio("https://assets.mixkit.co/active_storage/sfx/2571/2571-preview.mp3");
         const sfxErr = new Audio("https://assets.mixkit.co/active_storage/sfx/2572/2572-preview.mp3");
+        sfxClick.preload = "auto"; sfxErr.preload = "auto";
+        function playSfx(aud) {
+            if(!settings.sound) return;
+            try { aud.currentTime = 0; const p = aud.play(); if(p && p.catch) p.catch(()=>{}); } catch(e) {}
+        }
 
         if(document.getElementById('u-name')) { document.getElementById('u-name').innerText = user.first_name; }
         if(user.photo_url && document.getElementById('u-pic')) { document.getElementById('u-pic').src = user.photo_url; }
@@ -1236,13 +1240,12 @@
 
         // Global icy ripple & subtle tap feel on all interactive elements
         document.addEventListener('pointerdown', (e) => {
-            spawnIceSparkles(e.clientX, e.clientY, 6);
             const target = e.target.closest('.tactile-press, .opt-btn, .dock-item, .pal-btn, .time-btn, .lb-tab');
             if(!target) return;
             triggerHaptic('light');
 
             const rect = target.getBoundingClientRect();
-            const size = Math.max(rect.width, rect.height) * 0.85;
+            const size = Math.min(220, Math.max(rect.width, rect.height) * 0.75);
             const wave = document.createElement('span');
             wave.className = 'ripple-wave';
             wave.style.width = size + 'px';
@@ -1250,12 +1253,12 @@
             wave.style.left = (e.clientX - rect.left - size / 2) + 'px';
             wave.style.top = (e.clientY - rect.top - size / 2) + 'px';
             target.appendChild(wave);
-            setTimeout(() => wave.remove(), 550);
-        });
+            setTimeout(() => wave.remove(), 420);
+        }, { passive: true });
 
         // KaTeX Safe Math Renderer (Textbook Math inside $...$ or $$...$$)
         function renderMathIn(el) {
-            if(!el) return;
+            if(!el || !el.textContent || el.textContent.indexOf('$') === -1) return;
             try {
                 if(typeof renderMathInElement === 'function') {
                     renderMathInElement(el, {
@@ -1288,7 +1291,7 @@
 
         function initFlakes() {
             flakes = [];
-            const count = 42;
+            const count = 24;
             for(let i = 0; i < count; i++) {
                 const isNear = i % 3 === 0;
                 flakes.push({
@@ -1319,9 +1322,15 @@
             }
         }
 
-        function renderSnow() {
-            ctx.clearRect(0, 0, snowCanvas.width, snowCanvas.height);
+        let lastSnowFrame = 0;
+        function renderSnow(ts = 0) {
             if(!settings.snow) return;
+            if(sparkles.length === 0 && ts - lastSnowFrame < 33) {
+                snowAnimId = requestAnimationFrame(renderSnow);
+                return;
+            }
+            lastSnowFrame = ts;
+            ctx.clearRect(0, 0, snowCanvas.width, snowCanvas.height);
 
             for(let f of flakes) {
                 f.angle += 0.015;
@@ -1733,7 +1742,7 @@
 
             const allOpts = document.getElementById('bg-opts').querySelectorAll('.opt-btn');
             allOpts.forEach(o => { o.onclick = null; o.style.pointerEvents = 'none'; });
-            if(settings.sound) sfxClick.play();
+            playSfx(sfxClick);
 
             const x = event ? event.clientX : window.innerWidth / 2;
             const y = event ? event.clientY : window.innerHeight / 2;
@@ -1761,7 +1770,7 @@
                     if(btn) btn.classList.add('wrong');
                     if(allOpts[d.correct_ans]) allOpts[d.correct_ans].classList.add('correct');
                     showFloatingText(x, y, "0", "loss");
-                    if(settings.sound) sfxErr.play();
+                    playSfx(sfxErr);
                     if(settings.vib && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('error');
                 }
                 document.getElementById('bg-my-score').innerText = d.my_score;
@@ -2432,7 +2441,7 @@
             clearInterval(tInt); let q = questions[curr]; let optsContainer = document.getElementById('opts');
             let allOptions = optsContainer.querySelectorAll('.opt-btn');
             allOptions.forEach(d => { d.onclick = null; d.style.pointerEvents = 'none'; });
-            if(settings.sound) sfxClick.play();
+            playSfx(sfxClick);
 
             let x = event ? event.clientX : window.innerWidth / 2; let y = event ? event.clientY : window.innerHeight / 2;
 
@@ -2459,7 +2468,7 @@
                 setFrostOverdrive(false);
                 wrongCount++;
                 showFloatingText(x, y, "0", "loss");
-                if(settings.sound) sfxErr.play();
+                playSfx(sfxErr);
                 if(settings.vib && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('error');
                 if(mode!=='mistake' && i !== -1) mistakes.push(q);
             }
