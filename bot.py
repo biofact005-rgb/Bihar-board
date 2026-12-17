@@ -1,34 +1,52 @@
 import telebot
-from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo
+from telebot.types import (
+    InlineKeyboardMarkup,
+    InlineKeyboardButton,
+    WebAppInfo,
+    BotCommand,
+    BotCommandScopeDefault,
+    BotCommandScopeAllPrivateChats,
+    BotCommandScopeAllGroupChats,
+    BotCommandScopeAllChatAdministrators,
+    BotCommandScopeChat,
+    InputMediaPhoto,
+)
 from flask import Flask, render_template, request, jsonify
 from flask_socketio import SocketIO, emit, join_room, leave_room
 import random, string
 from flask_cors import CORS
-import threading, os, time
+import threading, os, time, io, re
 import json
 import html
 from datetime import datetime, timedelta
 from fpdf import FPDF
-import urllib.request 
+import urllib.request
 import tempfile
-from apscheduler.schedulers.background import BackgroundScheduler 
-import pytz 
+from apscheduler.schedulers.background import BackgroundScheduler
+import pytz
+
+# Chart & Math Image Rendering (Headless / Thread-Safe)
+from PIL import Image, ImageDraw, ImageFont
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+from matplotlib import font_manager as fm
 
 # ==========================================
 # ⚙️ CONFIGURATION
 # ==========================================
-BOT_TOKEN = os.environ.get("BOT_TOKEN") 
-WEB_APP_URL = os.environ.get("WEB_APP_URL", "https://aapka-app-name.onrender.com") 
+BOT_TOKEN = os.environ.get("BOT_TOKEN")
+WEB_APP_URL = os.environ.get("WEB_APP_URL", "https://aapka-app-name.onrender.com")
 
 ADMIN_ID = 8718760365
 
 # Apne Group Ki ID yahan daalein
-GROUP_ID = -1002436183030 
-BOT_USERNAME = "@Bseb_2026_2027_bot" 
-CLEAN_BOT_USERNAME = BOT_USERNAME.replace('@', '') 
+GROUP_ID = -1002436183030
+BOT_USERNAME = "@Bseb_2026_2027_bot"
+CLEAN_BOT_USERNAME = BOT_USERNAME.replace('@', '')
 
 # Channel Details
-CHANNEL_USERNAME = "@errorkids" 
+CHANNEL_USERNAME = "@errorkids"
 CHANNEL_LINK = "https://t.me/errorkids"
 CHANNEL_LINK1 = "https://t.me/+H3-K7T29hVdhYzY1"
 
@@ -40,11 +58,14 @@ CORS(app)
 app.config['SECRET_KEY'] = 'secret!'
 socketio = SocketIO(app, cors_allowed_origins="*")
 
+render_lock = threading.Lock()
+rank_cooldowns = {}
+
 # ==========================================
 # 🗄️ DATABASE (MongoDB)
 # ==========================================
 from pymongo import MongoClient
-MONGO_URI = os.environ.get("MONGO_URI") 
+MONGO_URI = os.environ.get("MONGO_URI")
 client = MongoClient(MONGO_URI)
 db = client['bseb_quiz_db']
 db_collection = db['app_data']
@@ -58,6 +79,9 @@ def ensure_db_defaults(data):
     data.setdefault("settings", {})
     data["settings"].setdefault("maintenance", False)
     data["settings"].setdefault("maintenance_msg", DEFAULT_MAINT_MSG)
+    data.setdefault("folder_meta", {})
+    data["folder_meta"].setdefault("orders", {})
+    data["folder_meta"].setdefault("tags", {})
     return data
 
 def load_db():
@@ -78,7 +102,7 @@ def save_db(data):
 db_data = load_db()
 
 # ==========================================
-# 🛠️ MAINTENANCE & TIMEZONE HELPERS
+# 🛠️ MAINTENANCE, STREAK & TIMEZONE HELPERS
 # ==========================================
 tz = pytz.timezone('Asia/Kolkata')
 waiting_for_maint_msg = set()
@@ -122,6 +146,36 @@ def ensure_user_record(uid, name="Student"):
     u.setdefault("stats", {"quizzes_played": 0, "total_correct": 0, "total_wrong": 0, "total_questions": 0})
     return u
 
+def update_user_daily_streak(user, uid, name, award_bonus=True):
+    today = get_ist_today()
+    yesterday = get_ist_yesterday()
+    streak_updated = False
+    streak_bonus = 0
+
+    if user.get('last_active_date') != today:
+        if user.get('last_active_date') == yesterday:
+            user['streak'] = user.get('streak', 0) + 1
+        else:
+            user['streak'] = 1
+        user['last_active_date'] = today
+        if user['streak'] > user.get('best_streak', 0):
+            user['best_streak'] = user['streak']
+        if award_bonus:
+            streak_bonus = 50 if (user['streak'] % 7 == 0) else 10
+            user['xp'] = user.get('xp', 0) + streak_bonus
+            db_data['logs'].append({"uid": str(uid), "name": name, "score": streak_bonus, "ts": time.time()})
+        streak_updated = True
+    return streak_updated, streak_bonus
+
+def get_ordered_keys(lang, path_list, raw_keys):
+    orders = db_data.get('folder_meta', {}).get('orders', {})
+    path_key = f"{lang}::{'/'.join(path_list)}"
+    saved_order = orders.get(path_key, [])
+    if not saved_order:
+        return sorted(raw_keys)
+    order_map = {name: idx for idx, name in enumerate(saved_order)}
+    return sorted(raw_keys, key=lambda k: (order_map.get(k, 999999), k.lower()))
+
 def get_maint_panel():
     status = is_maintenance()
     reason = html.escape(get_maintenance_msg())
@@ -131,7 +185,7 @@ def get_maint_panel():
     else:
         markup.add(InlineKeyboardButton("🔴 Turn Maintenance ON", callback_data="maint_on", style="danger"))
     markup.add(InlineKeyboardButton("✏️ Change Maintenance Message", callback_data="maint_edit_msg", style="primary"))
-    
+
     status_txt = "🔴 <b>ACTIVE (Locked for Users)</b>" if status else "🟢 <b>OFF (Bot is Live)</b>"
     text = (
         f"🛠️ <b>MAINTENANCE CONTROL PANEL</b>\n\n"
@@ -140,6 +194,516 @@ def get_maint_panel():
         f"<i>Note: Admin ({ADMIN_ID}) bypasses maintenance automatically.</i>"
     )
     return text, markup
+
+# ==========================================
+# 📋 ROLE-BASED SLASH COMMAND MENU
+# ==========================================
+def setup_bot_commands():
+    try:
+        user_private_cmds = [
+            BotCommand("start", "Launch BSEB Quiz Pro & Mini App"),
+            BotCommand("rank", "View Top 10 Leaderboard Chart"),
+            BotCommand("language", "Switch Hindi / English Medium"),
+            BotCommand("settings", "Bot & Language Settings"),
+        ]
+        group_member_cmds = [
+            BotCommand("rank", "View Top 10 Leaderboard Chart"),
+        ]
+        group_admin_cmds = [
+            BotCommand("quiz", "Start a Group Quiz"),
+            BotCommand("stopquiz", "Stop Active Group Quiz"),
+            BotCommand("rank", "View Top 10 Leaderboard Chart"),
+        ]
+        admin_private_cmds = [
+            BotCommand("start", "Launch BSEB Quiz Pro & Mini App"),
+            BotCommand("rank", "View Top 10 Leaderboard Chart"),
+            BotCommand("stats", "Bot Analytics & Usage Stats (Admin)"),
+            BotCommand("maintenance", "Maintenance Control Panel (Admin)"),
+            BotCommand("broadcast", "Broadcast Message to Users (Admin)"),
+            BotCommand("backup", "Download MongoDB Backup JSON (Admin)"),
+            BotCommand("language", "Switch Hindi / English Medium"),
+        ]
+
+        bot.set_my_commands(user_private_cmds, scope=BotCommandScopeDefault())
+        bot.set_my_commands(user_private_cmds, scope=BotCommandScopeAllPrivateChats())
+        bot.set_my_commands(group_member_cmds, scope=BotCommandScopeAllGroupChats())
+        bot.set_my_commands(group_admin_cmds, scope=BotCommandScopeAllChatAdministrators())
+        bot.set_my_commands(admin_private_cmds, scope=BotCommandScopeChat(chat_id=ADMIN_ID))
+        print("✅ Role-based bot commands registered successfully.")
+    except Exception as e:
+        print(f"⚠️ Command menu setup warning: {e}")
+
+# ==========================================
+# 🎨 WINTER IMAGE & MATH RENDERING ENGINE
+# ==========================================
+_FONT_CACHE = {}
+
+def get_pil_font(size, bold=False):
+    key = (size, bold)
+    if key in _FONT_CACHE:
+        return _FONT_CACHE[key]
+
+    candidates = []
+    try:
+        mpl_data = matplotlib.get_data_path()
+        fname = "DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf"
+        candidates.append(os.path.join(mpl_data, "fonts", "ttf", fname))
+    except Exception:
+        pass
+
+    if bold:
+        candidates.extend([
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+        ])
+    else:
+        candidates.extend([
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        ])
+
+    for path in candidates:
+        if os.path.exists(path):
+            try:
+                font = ImageFont.truetype(path, size)
+                _FONT_CACHE[key] = font
+                return font
+            except Exception:
+                continue
+
+    font = ImageFont.load_default()
+    _FONT_CACHE[key] = font
+    return font
+
+def sanitize_chart_text(text, max_len=16):
+    # Remove emoji / astral symbols that DejaVuSans cannot render cleanly
+    cleaned = "".join(ch for ch in str(text) if ord(ch) < 0x10000).replace("@", "").strip()
+    if not cleaned:
+        cleaned = "Student"
+    if len(cleaned) > max_len:
+        cleaned = cleaned[:max_len - 1].rstrip() + "…"
+    return cleaned
+
+def format_time_short(seconds):
+    sec = float(seconds or 0)
+    if sec < 60:
+        return f"{sec:.1f}s"
+    mins = int(sec // 60)
+    rem = sec % 60
+    return f"{mins}m {rem:.0f}s"
+
+def draw_winter_backdrop(width, height):
+    img = Image.new("RGBA", (width, height), (4, 11, 24, 255))
+    draw = ImageDraw.Draw(img, "RGBA")
+
+    # Subtle vertical arctic gradient
+    for y in range(height):
+        t = y / max(1, height - 1)
+        r = int(6 + (4 - 6) * t)
+        g = int(20 + (10 - 20) * t)
+        b = int(46 + (22 - 46) * t)
+        draw.line([(0, y), (width, y)], fill=(r, g, b, 255))
+
+    # Aurora & glacier glow rings (decorative circles on edges)
+    glow_circles = [
+        (-90, -80, 260, (56, 189, 248, 28)),
+        (-60, -50, 170, (125, 211, 252, 20)),
+        (width - 150, -90, 290, (129, 140, 248, 24)),
+        (width - 190, height - 140, 280, (56, 189, 248, 22)),
+        (-110, height - 150, 240, (14, 165, 233, 18)),
+    ]
+    for cx, cy, rad, col in glow_circles:
+        draw.ellipse([cx - rad, cy - rad, cx + rad, cy + rad], fill=col)
+
+    # Subtle crisp outer border
+    draw.rounded_rectangle(
+        [14, 14, width - 15, height - 15],
+        radius=26,
+        outline=(125, 211, 252, 75),
+        width=2
+    )
+    return img, draw
+
+def generate_rank_chart_image(filter_type, top_list):
+    """Generates a sleek Winter-themed horizontal bar chart for /rank (Top 10)."""
+    count = max(1, len(top_list))
+    width = 960
+    header_h = 138
+    row_h = 56
+    footer_h = 56
+    height = header_h + (count * row_h) + footer_h
+
+    img, draw = draw_winter_backdrop(width, height)
+
+    f_title = get_pil_font(40, bold=True)
+    f_sub = get_pil_font(20, bold=True)
+    f_name = get_pil_font(22, bold=True)
+    f_rank = get_pil_font(20, bold=True)
+    f_score = get_pil_font(20, bold=True)
+    f_foot = get_pil_font(16, bold=False)
+
+    # Title centered
+    title_txt = "BSEB LEADERBOARD"
+    bbox = draw.textbbox((0, 0), title_txt, font=f_title)
+    tw = bbox[2] - bbox[0]
+    draw.text(((width - tw) // 2, 32), title_txt, font=f_title, fill=(224, 242, 254, 255))
+
+    # Filter pill badge under title
+    label_map = {"daily": "DAILY TOP 10", "weekly": "WEEKLY TOP 10", "all": "OVERALL TOP 10"}
+    pill_txt = label_map.get(filter_type, "TOP 10")
+    pb = draw.textbbox((0, 0), pill_txt, font=f_sub)
+    pw = (pb[2] - pb[0]) + 44
+    px = (width - pw) // 2
+    draw.rounded_rectangle([px, 86, px + pw, 120], radius=17, fill=(56, 189, 248, 38), outline=(56, 189, 248, 170), width=2)
+    draw.text((px + 22, 92), pill_txt, font=f_sub, fill=(186, 230, 253, 255))
+
+    # Bar geometry
+    left_pad = 44
+    name_col_w = 230
+    bar_x = left_pad + name_col_w
+    max_bar_w = width - bar_x - 48
+    max_score = max((u['score'] for u in top_list), default=1) or 1
+
+    for i, u in enumerate(top_list):
+        y_top = header_h + i * row_h
+        y_mid = y_top + row_h // 2
+
+        # Subtle frosted row card
+        row_bg = (14, 34, 66, 130) if i % 2 == 0 else (10, 25, 50, 95)
+        draw.rounded_rectangle([34, y_top + 4, width - 34, y_top + row_h - 4], radius=14, fill=row_bg)
+
+        # Rank badge circle
+        if i == 0:
+            badge_col, badge_txt_col = (251, 191, 36, 255), (15, 23, 42, 255)
+        elif i == 1:
+            badge_col, badge_txt_col = (226, 232, 240, 255), (15, 23, 42, 255)
+        elif i == 2:
+            badge_col, badge_txt_col = (245, 158, 11, 255), (15, 23, 42, 255)
+        else:
+            badge_col, badge_txt_col = (30, 58, 95, 230), (186, 230, 253, 255)
+
+        draw.ellipse([left_pad, y_mid - 16, left_pad + 32, y_mid + 16], fill=badge_col)
+        r_str = str(u['rank'])
+        rb = draw.textbbox((0, 0), r_str, font=f_rank)
+        rw, rh = rb[2] - rb[0], rb[3] - rb[1]
+        draw.text((left_pad + 16 - rw // 2, y_mid - rh // 2 - 2), r_str, font=f_rank, fill=badge_txt_col)
+
+        # Player name
+        clean_name = sanitize_chart_text(u['name'], max_len=14)
+        draw.text((left_pad + 44, y_mid - 13), clean_name, font=f_name, fill=(240, 249, 255, 255))
+
+        # Background track for bar
+        bar_y1 = y_top + 11
+        bar_y2 = y_top + row_h - 11
+        draw.rounded_rectangle([bar_x, bar_y1, bar_x + max_bar_w, bar_y2], radius=14, fill=(8, 20, 42, 200))
+
+        # Proportional active bar
+        ratio = max(0.10, min(1.0, u['score'] / max_score))
+        fill_w = max(92, int(max_bar_w * ratio))
+
+        if i == 0:
+            c_start, c_end = (250, 204, 21), (56, 189, 248)
+        elif i == 1:
+            c_start, c_end = (125, 211, 252), (56, 189, 248)
+        elif i == 2:
+            c_start, c_end = (96, 165, 250), (129, 140, 248)
+        else:
+            c_start, c_end = (14, 165, 233), (56, 189, 248)
+
+        # Draw horizontal gradient bar via mask
+        bar_h = bar_y2 - bar_y1
+        grad = Image.new("RGBA", (fill_w, bar_h))
+        gdraw = ImageDraw.Draw(grad)
+        for x in range(fill_w):
+            t = x / max(1, fill_w - 1)
+            rc = int(c_start[0] + (c_end[0] - c_start[0]) * t)
+            gc = int(c_start[1] + (c_end[1] - c_start[1]) * t)
+            bc = int(c_start[2] + (c_end[2] - c_start[2]) * t)
+            gdraw.line([(x, 0), (x, bar_h)], fill=(rc, gc, bc, 240))
+
+        mask = Image.new("L", (fill_w, bar_h), 0)
+        mdraw = ImageDraw.Draw(mask)
+        mdraw.rounded_rectangle([0, 0, fill_w - 1, bar_h - 1], radius=14, fill=255)
+        img.paste(grad, (bar_x, bar_y1), mask)
+
+        # Score label inside bar
+        sc_txt = f"{u['score']:,} XP"
+        sb = draw.textbbox((0, 0), sc_txt, font=f_score)
+        sw, sh = sb[2] - sb[0], sb[3] - sb[1]
+        if fill_w >= sw + 28:
+            tx = bar_x + fill_w - sw - 14
+            t_col = (6, 16, 34, 255) if i == 0 else (248, 250, 252, 255)
+        else:
+            tx = bar_x + fill_w + 10
+            t_col = (186, 230, 253, 255)
+        draw.text((tx, y_mid - sh // 2 - 2), sc_txt, font=f_score, fill=t_col)
+
+    # Footer
+    foot_txt = f"BSEB Quiz Pro  •  @{CLEAN_BOT_USERNAME}"
+    fb = draw.textbbox((0, 0), foot_txt, font=f_foot)
+    fw = fb[2] - fb[0]
+    draw.text(((width - fw) // 2, height - 38), foot_txt, font=f_foot, fill=(148, 163, 184, 220))
+
+    buf = io.BytesIO()
+    img.convert("RGB").save(buf, format="PNG", optimize=True)
+    buf.seek(0)
+    return buf
+
+def generate_group_quiz_result_image(topic_name, total_q, timer_sec, sorted_players):
+    """Generates a Winter-themed detailed stats chart for Group Quiz end results."""
+    top10 = sorted_players[:10]
+    count = max(1, len(top10))
+    width = 1040
+    header_h = 152
+    col_header_h = 46
+    row_h = 54
+    footer_h = 54
+    height = header_h + col_header_h + (count * row_h) + footer_h
+
+    img, draw = draw_winter_backdrop(width, height)
+
+    f_title = get_pil_font(36, bold=True)
+    f_meta = get_pil_font(19, bold=False)
+    f_col = get_pil_font(17, bold=True)
+    f_cell = get_pil_font(20, bold=True)
+    f_name = get_pil_font(21, bold=True)
+    f_foot = get_pil_font(16, bold=False)
+
+    # Title
+    title_txt = "GROUP QUIZ RESULTS"
+    tb = draw.textbbox((0, 0), title_txt, font=f_title)
+    draw.text(((width - (tb[2] - tb[0])) // 2, 30), title_txt, font=f_title, fill=(224, 242, 254, 255))
+
+    # Topic & Meta pill
+    safe_topic = sanitize_chart_text(topic_name, max_len=36)
+    meta_txt = f"Topic: {safe_topic}   |   {total_q} Qs   |   {timer_sec}s / Q"
+    mb = draw.textbbox((0, 0), meta_txt, font=f_meta)
+    mw = (mb[2] - mb[0]) + 44
+    mx = (width - mw) // 2
+    draw.rounded_rectangle([mx, 84, mx + mw, 120], radius=16, fill=(56, 189, 248, 34), outline=(125, 211, 252, 130), width=2)
+    draw.text((mx + 22, 91), meta_txt, font=f_meta, fill=(186, 230, 253, 255))
+
+    # Column positions
+    cols = {
+        "rank": 64,
+        "name": 140,
+        "att": 470,
+        "corr": 610,
+        "wrong": 735,
+        "time": 875,
+    }
+
+    # Column header bar
+    ch_y = header_h
+    draw.rounded_rectangle([34, ch_y, width - 34, ch_y + col_header_h - 4], radius=12, fill=(18, 44, 82, 220))
+    draw.text((cols["rank"], ch_y + 11), "RANK", font=f_col, fill=(125, 211, 252, 255))
+    draw.text((cols["name"], ch_y + 11), "PLAYER", font=f_col, fill=(125, 211, 252, 255))
+    draw.text((cols["att"], ch_y + 11), "ATTEMPTED", font=f_col, fill=(125, 211, 252, 255))
+    draw.text((cols["corr"], ch_y + 11), "CORRECT", font=f_col, fill=(52, 211, 153, 255))
+    draw.text((cols["wrong"], ch_y + 11), "WRONG", font=f_col, fill=(251, 113, 133, 255))
+    draw.text((cols["time"], ch_y + 11), "TIME", font=f_col, fill=(250, 204, 21, 255))
+
+    # Rows
+    start_y = header_h + col_header_h + 4
+    for i, (uid, u) in enumerate(top10):
+        ry = start_y + i * row_h
+        rmid = ry + row_h // 2
+
+        if i == 0:
+            row_fill = (251, 191, 36, 36)
+            row_outline = (251, 191, 36, 110)
+        elif i % 2 == 0:
+            row_fill = (14, 34, 66, 135)
+            row_outline = None
+        else:
+            row_fill = (10, 25, 50, 95)
+            row_outline = None
+
+        draw.rounded_rectangle([34, ry + 3, width - 34, ry + row_h - 3], radius=12, fill=row_fill, outline=row_outline, width=1 if row_outline else 0)
+
+        # Rank pill
+        if i == 0:
+            bcol, tcol = (251, 191, 36, 255), (15, 23, 42, 255)
+        elif i == 1:
+            bcol, tcol = (226, 232, 240, 255), (15, 23, 42, 255)
+        elif i == 2:
+            bcol, tcol = (245, 158, 11, 255), (15, 23, 42, 255)
+        else:
+            bcol, tcol = (30, 58, 95, 230), (186, 230, 253, 255)
+
+        draw.ellipse([cols["rank"] + 6, rmid - 15, cols["rank"] + 36, rmid + 15], fill=bcol)
+        r_str = str(i + 1)
+        rb = draw.textbbox((0, 0), r_str, font=f_cell)
+        draw.text((cols["rank"] + 21 - (rb[2] - rb[0]) // 2, rmid - (rb[3] - rb[1]) // 2 - 2), r_str, font=f_cell, fill=tcol)
+
+        # Name
+        pname = sanitize_chart_text(u['name'], max_len=17)
+        draw.text((cols["name"], rmid - 12), pname, font=f_name, fill=(240, 249, 255, 255))
+
+        # Attempted
+        att_str = f"{u['attempted']}/{total_q}"
+        draw.text((cols["att"] + 16, rmid - 11), att_str, font=f_cell, fill=(203, 213, 225, 255))
+
+        # Correct
+        draw.text((cols["corr"] + 24, rmid - 11), str(u['correct']), font=f_cell, fill=(52, 211, 153, 255))
+
+        # Wrong
+        draw.text((cols["wrong"] + 22, rmid - 11), str(u['wrong']), font=f_cell, fill=(251, 113, 133, 255))
+
+        # Time
+        t_str = format_time_short(u['total_time'])
+        draw.text((cols["time"] - 4, rmid - 11), t_str, font=f_cell, fill=(253, 224, 71, 255))
+
+    # Footer
+    foot_txt = f"+2 XP / Correct Synced to Leaderboard  •  @{CLEAN_BOT_USERNAME}"
+    fb = draw.textbbox((0, 0), foot_txt, font=f_foot)
+    draw.text(((width - (fb[2] - fb[0])) // 2, height - 36), foot_txt, font=f_foot, fill=(148, 163, 184, 220))
+
+    buf = io.BytesIO()
+    img.convert("RGB").save(buf, format="PNG", optimize=True)
+    buf.seek(0)
+    return buf
+
+# --- Math Detection, Unicode Fallback & Matplotlib Math Card ---
+MATH_PATTERN = re.compile(r'\$[^$]+\$')
+
+def question_has_math(q_obj):
+    if MATH_PATTERN.search(str(q_obj.get('q', ''))):
+        return True
+    for opt in q_obj.get('opts', []):
+        if MATH_PATTERN.search(str(opt)):
+            return True
+    return False
+
+def latex_to_unicode(text):
+    """Clean fallback converter so raw LaTeX never leaks into Telegram polls."""
+    s = str(text)
+    s = s.replace('$$', '').replace('$', '')
+    # Common fractions
+    vulgar = {
+        ('1', '2'): '½', ('1', '3'): '⅓', ('2', '3'): '⅔', ('1', '4'): '¼',
+        ('3', '4'): '¾', ('1', '5'): '⅕', ('2', '5'): '⅖', ('3', '5'): '⅗', ('4', '5'): '⅘',
+    }
+    def repl_frac(m):
+        a, b = m.group(1).strip(), m.group(2).strip()
+        return vulgar.get((a, b), f"({a}/{b})")
+    s = re.sub(r'\\d?frac\{([^{}]+)\}\{([^{}]+)\}', repl_frac, s)
+    s = re.sub(r'\\sqrt\{([^{}]+)\}', r'√(\1)', s)
+
+    replacements = {
+        r'\times': '×', r'\cdot': '·', r'\div': '÷', r'\pm': '±', r'\mp': '∓',
+        r'\le': '≤', r'\leq': '≤', r'\ge': '≥', r'\geq': '≥', r'\ne': '≠', r'\neq': '≠',
+        r'\approx': '≈', r'\infty': '∞', r'\pi': 'π', r'\theta': 'θ', r'\alpha': 'α',
+        r'\beta': 'β', r'\gamma': 'γ', r'\delta': 'δ', r'\Delta': 'Δ', r'\omega': 'ω',
+        r'\Omega': 'Ω', r'\lambda': 'λ', r'\mu': 'μ', r'\sigma': 'σ', r'\phi': 'φ',
+        r'\int': '∫', r'\sum': '∑', r'\rightarrow': '→', r'\to': '→', r'\Rightarrow': '⇒',
+        r'\degree': '°', r'^\circ': '°', r'\,': ' ', r'\;': ' ', r'\ ': ' ',
+    }
+    for k, v in replacements.items():
+        s = s.replace(k, v)
+
+    sup_map = str.maketrans('0123456789+-=()', '⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾')
+    sub_map = str.maketrans('0123456789+-=()', '₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎')
+    s = re.sub(r'\^\{([0-9+\-=()]+)\}', lambda m: m.group(1).translate(sup_map), s)
+    s = re.sub(r'\^([0-9])', lambda m: m.group(1).translate(sup_map), s)
+    s = re.sub(r'_\{([0-9+\-=()]+)\}', lambda m: m.group(1).translate(sub_map), s)
+    s = re.sub(r'_([0-9])', lambda m: m.group(1).translate(sub_map), s)
+    s = re.sub(r'\\[a-zA-Z]+', '', s)
+    s = s.replace('{', '').replace('}', '')
+    return re.sub(r'\s+', ' ', s).strip()
+
+def _wrap_math_aware(text, max_chars=56):
+    """Wraps text into lines without splitting inside $...$ math expressions."""
+    tokens = re.split(r'(\$[^$]+\$|\s+)', str(text))
+    lines = []
+    curr = ""
+    for tok in tokens:
+        if not tok:
+            continue
+        if len(curr) + len(tok) > max_chars and curr.strip():
+            lines.append(curr.rstrip())
+            curr = tok.lstrip()
+        else:
+            curr += tok
+    if curr.strip():
+        lines.append(curr.rstrip())
+    return lines or [""]
+
+def generate_math_question_card(q_num, total_q, q_text, opts):
+    """Renders a crisp Winter-themed Question + Options PNG with real math equations using matplotlib mathtext."""
+    q_clean = str(q_text).replace('$$', '$')
+    q_lines = _wrap_math_aware(q_clean, max_chars=52)
+    opt_labels = ['(A)', '(B)', '(C)', '(D)']
+    opt_lines_list = []
+    for i, opt in enumerate(opts[:4]):
+        lbl = opt_labels[i] if i < 4 else f"({i+1})"
+        ol = _wrap_math_aware(f"{lbl}  {str(opt).replace('$$', '$')}", max_chars=50)
+        opt_lines_list.append(ol)
+
+    total_text_lines = len(q_lines) + sum(len(ol) for ol in opt_lines_list)
+    fig_h = max(4.2, 2.3 + total_text_lines * 0.48 + 1.1)
+
+    with render_lock:
+        fig = plt.figure(figsize=(8.6, fig_h), dpi=165, facecolor='#040b18')
+        try:
+            ax = fig.add_axes([0, 0, 1, 1])
+            ax.set_facecolor('#040b18')
+            ax.set_xlim(0, 1)
+            ax.set_ylim(0, 1)
+            ax.axis('off')
+
+            # Outer frosted card border
+            from matplotlib.patches import FancyBboxPatch
+            outer = FancyBboxPatch(
+                (0.025, 0.03), 0.95, 0.94,
+                boxstyle="round,pad=0.01,rounding_size=0.035",
+                facecolor='#071429', edgecolor='#38bdf8', linewidth=1.6, alpha=0.95
+            )
+            ax.add_patch(outer)
+
+            # Header bar
+            header_y = 0.905
+            ax.text(0.06, header_y, f"QUESTION {q_num} / {total_q}", color='#7dd3fc',
+                    fontsize=12.5, fontweight='bold', va='center', family='DejaVu Sans')
+            ax.text(0.94, header_y, "BSEB QUIZ PRO", color='#64748b',
+                    fontsize=10.5, fontweight='bold', va='center', ha='right', family='DejaVu Sans')
+            ax.plot([0.055, 0.945], [0.865, 0.865], color='#1e3a5f', linewidth=1.2)
+
+            # Render Question lines
+            line_step = 0.72 / max(6, total_text_lines + 3.2)
+            y = 0.815
+            for ln in q_lines:
+                ax.text(0.06, y, ln, color='#f0f9ff', fontsize=14.5,
+                        fontweight='medium', va='top', family='DejaVu Sans')
+                y -= line_step * 1.18
+
+            y -= line_step * 0.45
+
+            # Render Options in neat frosted boxes
+            for ol in opt_lines_list:
+                box_h = max(line_step * 1.15, len(ol) * line_step * 1.08 + 0.022)
+                opt_box = FancyBboxPatch(
+                    (0.055, y - box_h + 0.012), 0.89, box_h,
+                    boxstyle="round,pad=0.006,rounding_size=0.018",
+                    facecolor='#0c1e3b', edgecolor='#1e4b7a', linewidth=1.1
+                )
+                ax.add_patch(opt_box)
+                inner_y = y - 0.008
+                for sub_ln in ol:
+                    ax.text(0.08, inner_y, sub_ln, color='#e0f2fe', fontsize=13.2,
+                            va='top', family='DejaVu Sans')
+                    inner_y -= line_step * 1.05
+                y -= (box_h + 0.024)
+
+            ax.text(0.5, 0.052, "Tap your answer (Option A / B / C / D) in the poll below",
+                    color='#94a3b8', fontsize=9.5, ha='center', va='center', family='DejaVu Sans')
+
+            buf = io.BytesIO()
+            fig.savefig(buf, format='png', facecolor=fig.get_facecolor())
+            buf.seek(0)
+            return buf
+        finally:
+            plt.close(fig)
 
 # ==========================================
 # ⚔️ CRASH-PROOF 1v1 FROST BATTLE ENGINE
@@ -265,7 +829,7 @@ def advance_battle_state(room):
     return need_db_save
 
 # ==========================================
-# ⏰ BACKGROUND SCHEDULER (DAILY TOPPERS)
+# ⏰ BACKGROUND SCHEDULER (DAILY TOPPERS + STREAK REMINDER)
 # ==========================================
 def announce_daily_leaderboard():
     now = time.time()
@@ -275,7 +839,7 @@ def announce_daily_leaderboard():
         uid = log['uid']
         if uid not in user_scores: user_scores[uid] = {"name": log['name'], "score": 0}
         user_scores[uid]['score'] += log['score']
-        
+
     top_3 = sorted(user_scores.items(), key=lambda x: x[1]['score'], reverse=True)[:3]
     if not top_3: return
 
@@ -302,12 +866,39 @@ def announce_daily_leaderboard():
 
     markup = InlineKeyboardMarkup()
     markup.add(InlineKeyboardButton("🚀 Practice & Rank Up", url=f"https://t.me/{CLEAN_BOT_USERNAME}?start=rank", style="success"))
-    
+
     try: bot.send_message(GROUP_ID, msg, reply_markup=markup, parse_mode="HTML")
     except Exception as e: print("Leaderboard Error:", e)
 
+def send_streak_reminders():
+    """Runs daily at 9:00 PM IST to rescue active streaks (2+ days) not played today."""
+    if is_maintenance():
+        return
+    yesterday = get_ist_yesterday()
+    users = list(db_data.get('users', {}).values())
+    for u in users:
+        streak = int(u.get('streak', 0) or 0)
+        if streak >= 2 and u.get('last_active_date') == yesterday:
+            uid = u.get('_id')
+            lang = u.get('medium', 'en')
+            safe_name = html.escape(str(u.get('name', 'Student')))
+            app_url = f"{WEB_APP_URL}?lang={lang}"
+            markup = InlineKeyboardMarkup()
+            markup.add(InlineKeyboardButton("🔥 Protect My Streak Now", web_app=WebAppInfo(url=app_url), style="success"))
+            text = (
+                f"🔥 <b>STREAK ALERT, {safe_name}!</b> ❄️\n\n"
+                f"<blockquote>Your <b>{streak}-day streak</b> is about to expire at midnight!</blockquote>\n\n"
+                f"⚡ Play just <b>1 quick quiz</b> before 12:00 AM IST to keep your streak alive and earn bonus XP."
+            )
+            try:
+                bot.send_message(uid, text, reply_markup=markup, parse_mode="HTML")
+                time.sleep(0.08)
+            except Exception:
+                pass
+
 scheduler = BackgroundScheduler(timezone=tz)
 scheduler.add_job(announce_daily_leaderboard, 'cron', hour=0, minute=0)
+scheduler.add_job(send_streak_reminders, 'cron', hour=21, minute=0)
 scheduler.start()
 
 # ==========================================
@@ -326,13 +917,13 @@ def calculate_grade_stats(xp):
 
 def parse_txt_file(content):
     lines = content.splitlines()
-    meta = {"path": [], "mode": "normal", "medium": "hi"} 
+    meta = {"path": [], "mode": "normal", "medium": "hi"}
     questions = []
     for line in lines[:10]:
         lower = line.lower()
         if lower.startswith("medium:"): meta["medium"] = line.split(":", 1)[1].strip().lower()
         if lower.startswith("path:"): meta["path"] = [p.strip() for p in line.split(":", 1)[1].strip().split("/") if p.strip()]
-        if lower.startswith("mode:"): meta["mode"] = line.split(":", 1)[1].strip().lower() 
+        if lower.startswith("mode:"): meta["mode"] = line.split(":", 1)[1].strip().lower()
     if not meta["path"]: return None, "❌ Header Missing!"
     for line in lines:
         if "|" in line and not line.upper().startswith(("PATH:", "MEDIUM:", "MODE:")):
@@ -345,8 +936,198 @@ def parse_txt_file(content):
     return meta, questions
 
 # ==========================================
-# 🛠️ ADMIN MAINTENANCE HANDLERS
+# 🏆 /rank INTERACTIVE LEADERBOARD COMMAND
 # ==========================================
+def get_leaderboard_data(filter_type):
+    users_dict = db_data.get('users', {})
+    if filter_type == 'all':
+        users_list = sorted(
+            [u for u in users_dict.values() if u.get('xp', 0) > 0],
+            key=lambda x: x.get('xp', 0),
+            reverse=True
+        )
+        all_ranked = [
+            {
+                "rank": i + 1,
+                "uid": str(u['_id']),
+                "name": u.get('name', 'Student'),
+                "score": int(u.get('xp', 0)),
+                "streak": int(u.get('streak', 0) or 0)
+            }
+            for i, u in enumerate(users_list)
+        ]
+    else:
+        time_limit = time.time() - (86400 if filter_type == 'daily' else 604800)
+        valid_logs = [log for log in db_data.get('logs', []) if log['ts'] > time_limit]
+        user_scores = {}
+        for log in valid_logs:
+            uid = str(log['uid'])
+            if uid not in user_scores:
+                user_scores[uid] = {"name": log.get('name', 'Student'), "score": 0}
+            user_scores[uid]['score'] += int(log.get('score', 0))
+            if log.get('name'):
+                user_scores[uid]['name'] = log['name']
+        sorted_users = sorted(user_scores.items(), key=lambda x: x[1]['score'], reverse=True)
+        all_ranked = [
+            {
+                "rank": i + 1,
+                "uid": uid,
+                "name": info['name'],
+                "score": info['score'],
+                "streak": int(users_dict.get(uid, {}).get('streak', 0) or 0)
+            }
+            for i, (uid, info) in enumerate(sorted_users)
+            if info['score'] > 0
+        ]
+
+    total_players = len(all_ranked)
+    total_xp = sum(u['score'] for u in all_ranked)
+    return all_ranked[:10], total_players, total_xp
+
+def build_rank_caption_and_markup(filter_type, top10, total_players, total_xp):
+    label_map = {"daily": "Daily", "weekly": "Weekly", "all": "Overall"}
+    label = label_map.get(filter_type, "Daily")
+
+    medals = ["🥇", "🥈", "🥉"]
+    lines = []
+    for i, u in enumerate(top10):
+        safe_name = html.escape(str(u['name']).replace('@', '').strip() or "Student")
+        streak_str = f"  🔥 {u['streak']}d" if u.get('streak', 0) > 0 else ""
+        prefix = medals[i] if i < 3 else f"<b>{u['rank']}.</b>"
+        lines.append(f"{prefix} {safe_name}  •  <code>{u['score']:,} XP</code>{streak_str}")
+
+    if lines:
+        body = "\n".join(lines)
+    else:
+        body = "<i>No XP recorded in this period yet. Play a quiz to claim #1!</i> ❄️"
+
+    caption = (
+        f"📈 <b>LEADERBOARD</b>  ❄️  <i>{label}</i>\n\n"
+        f"{body}\n\n"
+        f"👥 <b>Active Players:</b> {total_players}   •   ⚡ <b>Total XP:</b> {total_xp:,}"
+    )
+
+    markup = InlineKeyboardMarkup()
+    d_lbl = "❄️ Daily ✅" if filter_type == 'daily' else "Daily"
+    w_lbl = "❄️ Weekly ✅" if filter_type == 'weekly' else "Weekly"
+    a_lbl = "❄️ Overall ✅" if filter_type == 'all' else "Overall"
+
+    markup.row(
+        InlineKeyboardButton(d_lbl, callback_data="rank_tab_daily", style="primary" if filter_type == 'daily' else None),
+        InlineKeyboardButton(w_lbl, callback_data="rank_tab_weekly", style="primary" if filter_type == 'weekly' else None),
+        InlineKeyboardButton(a_lbl, callback_data="rank_tab_all", style="primary" if filter_type == 'all' else None),
+    )
+    markup.add(InlineKeyboardButton("🚀 Practice & Rank Up", url=f"https://t.me/{CLEAN_BOT_USERNAME}?start=rank", style="success"))
+    return caption, markup
+
+@bot.message_handler(commands=['rank'])
+def rank_command(m):
+    if is_maintenance() and not is_admin(m.from_user.id):
+        return bot.reply_to(m, f"❄️ <b>UNDER MAINTENANCE</b> ❄️\n\n{html.escape(get_maintenance_msg())}", parse_mode="HTML")
+
+    filter_type = 'daily'
+    top10, total_players, total_xp = get_leaderboard_data(filter_type)
+    caption, markup = build_rank_caption_and_markup(filter_type, top10, total_players, total_xp)
+
+    try:
+        img_buf = generate_rank_chart_image(filter_type, top10)
+        bot.send_photo(m.chat.id, photo=img_buf, caption=caption, reply_markup=markup, parse_mode="HTML")
+    except Exception as e:
+        print(f"/rank image error: {e}")
+        bot.send_message(m.chat.id, caption, reply_markup=markup, parse_mode="HTML")
+
+@bot.callback_query_handler(func=lambda call: call.data.startswith("rank_tab_"))
+def handle_rank_tab_switch(call):
+    if is_maintenance() and not is_admin(call.from_user.id):
+        return bot.answer_callback_query(call.id, "❄️ Bot is under maintenance!", show_alert=True)
+
+    filter_type = call.data.replace("rank_tab_", "")
+    if filter_type not in ("daily", "weekly", "all"):
+        return bot.answer_callback_query(call.id)
+
+    key = (call.message.chat.id, call.message.message_id)
+    now = time.time()
+    if now - rank_cooldowns.get(key, 0) < 2.0:
+        return bot.answer_callback_query(call.id, "⏳ Please wait a moment...")
+    rank_cooldowns[key] = now
+
+    top10, total_players, total_xp = get_leaderboard_data(filter_type)
+    caption, markup = build_rank_caption_and_markup(filter_type, top10, total_players, total_xp)
+
+    try:
+        img_buf = generate_rank_chart_image(filter_type, top10)
+        media = InputMediaPhoto(media=img_buf, caption=caption, parse_mode="HTML")
+        bot.edit_message_media(
+            media=media,
+            chat_id=call.message.chat.id,
+            message_id=call.message.message_id,
+            reply_markup=markup
+        )
+        bot.answer_callback_query(call.id, f"❄️ Switched to {filter_type.capitalize()}!")
+    except Exception as e:
+        if "message is not modified" in str(e).lower():
+            bot.answer_callback_query(call.id, "Already viewing this tab!")
+        else:
+            print(f"Rank tab switch error: {e}")
+            try:
+                bot.edit_message_caption(
+                    caption=caption,
+                    chat_id=call.message.chat.id,
+                    message_id=call.message.message_id,
+                    reply_markup=markup,
+                    parse_mode="HTML"
+                )
+            except Exception:
+                pass
+            bot.answer_callback_query(call.id)
+
+# ==========================================
+# 📊 ADMIN ANALYTICS (/stats) & MAINTENANCE HANDLERS
+# ==========================================
+@bot.message_handler(commands=['stats'])
+def admin_stats_command(m):
+    if not is_admin(m.from_user.id):
+        return
+
+    users = db_data.get('users', {})
+    questions_docs = db_data.get('questions', [])
+    logs = db_data.get('logs', [])
+
+    total_users = len(users)
+    today = get_ist_today()
+    now = time.time()
+
+    active_today = sum(1 for u in users.values() if u.get('last_active_date') == today)
+    active_week_uids = {str(l['uid']) for l in logs if l.get('ts', 0) > (now - 604800)}
+    active_week = len(active_week_uids)
+
+    en_q = sum(len(d.get('data', [])) for d in questions_docs if d.get('medium', 'hi') == 'en')
+    hi_q = sum(len(d.get('data', [])) for d in questions_docs if d.get('medium', 'hi') != 'en')
+    total_q = en_q + hi_q
+    total_chapters = len(questions_docs)
+
+    total_quizzes = sum(u.get('stats', {}).get('quizzes_played', 0) for u in users.values())
+    total_corr = sum(u.get('stats', {}).get('total_correct', 0) for u in users.values())
+    total_wrong = sum(u.get('stats', {}).get('total_wrong', 0) for u in users.values())
+    total_ans = total_corr + total_wrong
+    avg_acc = round((total_corr / total_ans) * 100, 1) if total_ans > 0 else 0
+
+    maint_txt = "🔴 ON" if is_maintenance() else "🟢 OFF (Live)"
+
+    msg = (
+        f"📊 <b>BSEB QUIZ PRO — ADMIN ANALYTICS</b>\n\n"
+        f"<blockquote>👥 <b>Total Users:</b> <code>{total_users:,}</code>\n"
+        f"🔥 <b>Active Today:</b> <code>{active_today:,}</code>\n"
+        f"📅 <b>Active (7 Days):</b> <code>{active_week:,}</code></blockquote>\n\n"
+        f"<blockquote>📚 <b>Total Questions:</b> <code>{total_q:,}</code> ({total_chapters} chapters)\n"
+        f"🇬🇧 <b>English Medium:</b> <code>{en_q:,}</code>  •  🇮🇳 <b>Hindi:</b> <code>{hi_q:,}</code></blockquote>\n\n"
+        f"<blockquote>🎯 <b>Quizzes Played:</b> <code>{total_quizzes:,}</code>\n"
+        f"✅ <b>Answers Logged:</b> <code>{total_ans:,}</code> ({avg_acc}% Avg Accuracy)</blockquote>\n\n"
+        f"⚔️ <b>Live 1v1 Rooms:</b> <code>{len(battle_rooms)}</code>   •   👥 <b>Live Group Quizzes:</b> <code>{len(active_group_quizzes)}</code>\n"
+        f"📡 <b>Maintenance:</b> {maint_txt}"
+    )
+    bot.send_message(m.chat.id, msg, parse_mode="HTML")
+
 @bot.message_handler(commands=['maintenance'])
 def maintenance_command(m):
     if not is_admin(m.from_user.id):
@@ -412,7 +1193,7 @@ def receive_maint_msg(m):
         bot.send_message(m.chat.id, f"✅ Message Updated!\n\n{text}", reply_markup=markup, parse_mode="HTML")
 
 # ==========================================
-# 👥 ADVANCED GROUP QUIZ ENGINE (ENGLISH ONLY)
+# 👥 ADVANCED GROUP QUIZ ENGINE (ENGLISH ONLY + MATH PHOTO + TIMER + XP SYNC)
 # ==========================================
 active_group_quizzes = {}
 group_setup_sessions = {}
@@ -427,27 +1208,26 @@ def build_quiz_tree(admin_lang='en'):
     for doc in db_data.get('questions', []):
         if doc.get('medium', 'hi') != admin_lang:
             continue
-            
+
         path = doc.get('path', [])
         if not path: continue
-        # Strictly exclude Hindi medium root folder (e.g. कक्षा 12) while keeping Class 12 Hindi subject
         if admin_lang == 'en' and not is_english_path(path):
             continue
-        
+
         current = tree
         for raw_p in path:
             p_str = raw_p.strip()
             if p_str.lower() == 'class 12': p_str = 'Class 12'
-                
+
             matched_key = p_str
             for existing_key in current.keys():
                 if not existing_key.startswith('_') and existing_key.lower() == p_str.lower():
                     matched_key = existing_key
                     break
-                    
+
             if matched_key not in current: current[matched_key] = {}
             current = current[matched_key]
-            
+
         current['_is_leaf'] = True
         current['_questions'] = current.get('_questions', []) + doc.get('data', [])
     return tree
@@ -488,10 +1268,10 @@ def setup_group_quiz(m):
 
     admin_lang = 'en'
     tree = build_quiz_tree(admin_lang)
-    if not tree: 
+    if not tree:
         return bot.reply_to(m, "❌ No English Medium questions available in database right now.")
 
-    root_keys = sorted([k for k in tree.keys() if not k.startswith('_')])
+    root_keys = get_ordered_keys('en', [], [k for k in tree.keys() if not k.startswith('_')])
     start_path = [root_keys[0]] if (len(root_keys) == 1 and '_questions' not in tree[root_keys[0]]) else []
 
     group_setup_sessions[m.chat.id] = {
@@ -511,16 +1291,17 @@ def show_nav_menu(chat_id, message_id=None, is_new=False):
     tree = build_quiz_tree('en')
     node = tree
     for p in session['nav_path']: node = node.get(p, {})
-        
-    keys = sorted([k for k in node.keys() if not k.startswith('_')])
+
+    raw_keys = [k for k in node.keys() if not k.startswith('_')]
+    keys = get_ordered_keys('en', session['nav_path'], raw_keys)
     markup = InlineKeyboardMarkup()
-    
+
     if len(session['nav_path']) > 0:
         markup.add(InlineKeyboardButton("🔀 Random Mix from Here", callback_data="gq_action_mix", style="danger"))
-    
+
     for idx, k in enumerate(keys):
         markup.add(InlineKeyboardButton(f"📁 {k}", callback_data=f"gq_nav_{idx}", style="primary"))
-        
+
     can_go_back = len(session['nav_path']) > session.get('root_depth', 0)
     if can_go_back:
         markup.row(
@@ -529,34 +1310,34 @@ def show_nav_menu(chat_id, message_id=None, is_new=False):
         )
     else:
         markup.add(InlineKeyboardButton("❌ Cancel Setup", callback_data="gq_action_cancel", style="danger"))
-        
+
     current_dir = session['nav_path'][-1] if session['nav_path'] else "English Archives"
     text = (
         f"⚙️  <b>𝗚𝗥𝗢𝗨𝗣 𝗤𝗨𝗜𝗭 𝗦𝗘𝗧𝗨𝗣</b>\n\n"
         f"📂 <b>Folder:</b> <code>{html.escape(current_dir)}</code>\n\n"
         f"<i>Select a topic to begin:</i>"
     )
-    
+
     if is_new: bot.send_message(chat_id, text, reply_markup=markup, parse_mode="HTML")
     else: bot.edit_message_text(text, chat_id, message_id, reply_markup=markup, parse_mode="HTML")
 
 def show_count_menu(chat_id, message_id):
     session = group_setup_sessions[chat_id]
     total_qs = len(session['selected_qs'])
-    
+
     if total_qs == 0:
         return bot.edit_message_text("❌ No questions found in this section.", chat_id, message_id)
-        
+
     counts = get_count_buttons(total_qs)
     markup = InlineKeyboardMarkup()
-    
+
     row = []
     for c in counts:
         row.append(InlineKeyboardButton(f"{c} Qs", callback_data=f"gq_cnt_{c}", style="primary"))
         if len(row) == 2:
             markup.row(*row); row = []
     if row: markup.row(*row)
-        
+
     markup.add(InlineKeyboardButton("🔙 Back to Folders", callback_data="gq_action_back", style="danger"))
     text = (
         f"⚙️  <b>𝗦𝗧𝗘𝗣 𝟮  •  𝗤𝗨𝗘𝗦𝗧𝗜𝗢𝗡𝗦</b>\n\n"
@@ -586,23 +1367,24 @@ def handle_group_setup(call):
         tree = build_quiz_tree('en')
         node = tree
         for p in session['nav_path']: node = node.get(p, {})
-        keys = sorted([k for k in node.keys() if not k.startswith('_')])
-        
+        raw_keys = [k for k in node.keys() if not k.startswith('_')]
+        keys = get_ordered_keys('en', session['nav_path'], raw_keys)
+
         if idx < len(keys):
             selected_folder = keys[idx]
             session['nav_path'].append(selected_folder)
             session['from_mix'] = False
-            
+
             new_node = node[selected_folder]
             sub_keys = [k for k in new_node.keys() if not k.startswith('_')]
-            
+
             if not sub_keys and '_questions' in new_node:
                 session['selected_qs'] = new_node['_questions']
                 session['topic_name'] = selected_folder
                 show_count_menu(chat_id, call.message.message_id)
             else:
                 show_nav_menu(chat_id, call.message.message_id)
-                
+
     elif action == "gq_action_back":
         if session.get('from_mix'):
             session['from_mix'] = False
@@ -610,7 +1392,7 @@ def handle_group_setup(call):
         elif len(session['nav_path']) > session.get('root_depth', 0):
             session['nav_path'].pop()
             show_nav_menu(chat_id, call.message.message_id)
-            
+
     elif action == "gq_action_mix":
         tree = build_quiz_tree('en')
         node = tree
@@ -620,7 +1402,7 @@ def handle_group_setup(call):
         last_name = session['nav_path'][-1] if session['nav_path'] else "All Topics"
         session['topic_name'] = f"{last_name} (Mix)"
         show_count_menu(chat_id, call.message.message_id)
-        
+
     elif action.startswith("gq_cnt_"):
         session['count'] = int(action.split("_")[2])
         markup = InlineKeyboardMarkup()
@@ -739,7 +1521,7 @@ def handle_group_live_callbacks(call):
                 f"<blockquote>📘 <b>Topic:</b> {safe_topic}\n"
                 f"📝 <b>Questions:</b> {total_q}   •   ⏱ <b>Timer:</b> {q_timer}s / Q</blockquote>\n\n"
                 f"👥 <b>Players Ready:</b> {ready_names_str}\n\n"
-                f"⚡ <i>First question dropping in 3 seconds... Best of luck!</i>"
+                f"⚡ <i>First question dropping in 3 seconds... (+2 XP per correct answer!)</i>"
             )
             try:
                 bot.edit_message_text(start_msg, chat_id, call.message.message_id, parse_mode="HTML")
@@ -782,7 +1564,6 @@ def handle_group_live_callbacks(call):
             threading.Timer(3.0, send_next_group_question, args=[chat_id, new_token]).start()
 
     elif action in ("gql_cancel", "gql_end"):
-        # Admin check
         is_group_admin = is_admin(uid)
         if not is_group_admin:
             try:
@@ -831,17 +1612,35 @@ def send_next_group_question(chat_id, token):
     if should_finish:
         return finish_group_quiz(chat_id)
 
-    q_text = f"📝 Question {idx + 1}/{total_q}\n\n{q['q']}"
-    if len(q_text) > 300: q_text = q_text[:295] + "..."
+    has_math = question_has_math(q)
+    sent_math_photo = False
 
-    safe_opts = []
-    for opt in q['opts']:
-        opt_str = str(opt).strip()
-        if not opt_str: opt_str = "-"
-        if len(opt_str) > 100: opt_str = opt_str[:97] + "..."
-        safe_opts.append(opt_str)
+    if has_math:
+        try:
+            card_buf = generate_math_question_card(idx + 1, total_q, q['q'], q['opts'])
+            bot.send_photo(chat_id, photo=card_buf)
+            sent_math_photo = True
+        except Exception as e:
+            print(f"Math photo render fallback in {chat_id}: {e}")
+            sent_math_photo = False
+
+    if sent_math_photo:
+        q_text = f"📝 Question {idx + 1}/{total_q} — Choose the correct option from the image above:"
+        safe_opts = ["Option A", "Option B", "Option C", "Option D"][:len(q['opts'])]
+    else:
+        raw_q = latex_to_unicode(q['q']) if has_math else str(q['q'])
+        q_text = f"📝 Question {idx + 1}/{total_q}\n\n{raw_q}"
+        if len(q_text) > 300: q_text = q_text[:295] + "..."
+
+        safe_opts = []
+        for opt in q['opts']:
+            opt_str = (latex_to_unicode(opt) if has_math else str(opt)).strip()
+            if not opt_str: opt_str = "-"
+            if len(opt_str) > 100: opt_str = opt_str[:97] + "..."
+            safe_opts.append(opt_str)
 
     try:
+        sent_at = time.time()
         msg = bot.send_poll(
             chat_id=chat_id,
             question=q_text,
@@ -851,7 +1650,13 @@ def send_next_group_question(chat_id, token):
             is_anonymous=False,
             open_period=q_timer
         )
-        active_polls[msg.poll.id] = {"chat_id": chat_id, "correct_id": q['ans'], "q_idx": idx}
+        active_polls[msg.poll.id] = {
+            "chat_id": chat_id,
+            "correct_id": q['ans'],
+            "q_idx": idx,
+            "sent_at": sent_at,
+            "timer": q_timer
+        }
         threading.Timer(q_timer + 2.0, on_group_question_timeout, args=[chat_id, token]).start()
     except Exception as e:
         print(f"POLL SEND ERROR in Group {chat_id}: {e}")
@@ -911,17 +1716,34 @@ def handle_group_poll_answer(poll_answer):
         data = active_polls[poll_id]
         chat_id = data['chat_id']
         uid = poll_answer.user.id
+        fname = (poll_answer.user.first_name or "Player").replace('@', '').strip() or "Player"
         if poll_answer.option_ids:
+            now = time.time()
+            q_timer = float(data.get('timer', 30))
+            elapsed = max(0.2, min(now - data.get('sent_at', now), q_timer))
             with group_quiz_lock:
                 quiz = active_group_quizzes.get(chat_id)
                 if quiz:
                     if data.get('q_idx') == quiz.get('last_sent_idx'):
                         quiz['current_poll_votes'] += 1
                     quiz['consec_empty'] = 0
+
+                    if uid not in quiz['scores']:
+                        quiz['scores'][uid] = {
+                            "name": fname,
+                            "correct": 0,
+                            "wrong": 0,
+                            "attempted": 0,
+                            "total_time": 0.0
+                        }
+                    rec = quiz['scores'][uid]
+                    rec['name'] = fname
+                    rec['attempted'] += 1
+                    rec['total_time'] += elapsed
                     if poll_answer.option_ids[0] == data['correct_id']:
-                        if uid not in quiz['scores']:
-                            quiz['scores'][uid] = {"name": poll_answer.user.first_name, "score": 0}
-                        quiz['scores'][uid]['score'] += 1
+                        rec['correct'] += 1
+                    else:
+                        rec['wrong'] += 1
 
 @bot.message_handler(commands=['stopquiz'])
 def stop_group_quiz(m):
@@ -949,38 +1771,72 @@ def finish_group_quiz(chat_id):
         quiz = active_group_quizzes.pop(chat_id)
         quiz['run_token'] += 1
 
-    sorted_users = sorted(quiz['scores'].values(), key=lambda x: x['score'], reverse=True)
+    # Rank by: highest correct answers -> lowest total attempted time -> fewest wrong
+    sorted_players = sorted(
+        quiz['scores'].items(),
+        key=lambda item: (-item[1]['correct'], item[1]['total_time'], item[1]['wrong'])
+    )
+
+    # Sync +2 XP per correct answer & stats to main DB (works even for users who never /started bot)
+    now = time.time()
+    db_dirty = False
+    for uid, udata in sorted_players:
+        uid_str = str(uid)
+        earned_xp = udata['correct'] * 2
+        u_rec = ensure_user_record(uid_str, udata['name'])
+        u_rec['name'] = udata['name']
+        update_user_daily_streak(u_rec, uid_str, udata['name'], award_bonus=False)
+
+        if earned_xp > 0:
+            u_rec['xp'] = u_rec.get('xp', 0) + earned_xp
+            db_data['logs'].append({
+                "uid": uid_str,
+                "name": udata['name'],
+                "score": earned_xp,
+                "ts": now
+            })
+
+        st = u_rec['stats']
+        st['quizzes_played'] = st.get('quizzes_played', 0) + 1
+        st['total_correct'] = st.get('total_correct', 0) + udata['correct']
+        st['total_wrong'] = st.get('total_wrong', 0) + udata['wrong']
+        st['total_questions'] = st.get('total_questions', 0) + udata['attempted']
+        db_dirty = True
+
+    if db_dirty:
+        save_db(db_data)
+
     total_q = len(quiz['questions'])
     safe_topic = html.escape(str(quiz['topic_name']))
 
     header = (
         f"🏁  <b>𝗤𝗨𝗜𝗭 𝗖𝗢𝗠𝗣𝗟𝗘𝗧𝗘𝗗</b>  🏁\n\n"
         f"<blockquote>📘 <b>Topic:</b> {safe_topic}\n"
-        f"📝 <b>Questions:</b> {total_q}   •   ⏱ <b>Time:</b> {quiz['timer']}s</blockquote>\n\n"
+        f"📝 <b>Questions:</b> {total_q}   •   ⏱ <b>Timer:</b> {quiz['timer']}s</blockquote>\n\n"
         f"🏆  <b>𝗙𝗜𝗡𝗔𝗟 𝗟𝗘𝗔𝗗𝗘𝗥𝗕𝗢𝗔𝗥𝗗</b>\n\n"
     )
 
-    if not sorted_users:
-        body = "<blockquote><i>Nobody scored any points this round!</i> 🥺</blockquote>"
+    if not sorted_players:
+        body = "<blockquote><i>Nobody attempted any questions this round!</i> 🥺</blockquote>"
     else:
         medals = ["🥇", "🥈", "🥉"]
         num_emojis = ["4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"]
         lines = []
-        for i, u in enumerate(sorted_users[:10]):
+        for i, (uid, u) in enumerate(sorted_players[:10]):
             clean_name = html.escape(str(u['name']).replace('@', '').strip() or "Player")
-            pts = u['score']
-            pt_lbl = "pt" if pts == 1 else "pts"
+            xp_pts = u['correct'] * 2
+            t_str = format_time_short(u['total_time'])
             if i == 0:
-                lines.append(f"{medals[0]}  <b>{clean_name}</b>  —  <code>{pts} {pt_lbl}</code>  🔥")
+                lines.append(f"{medals[0]} <b>{clean_name}</b> — <code>+{xp_pts} XP</code> ({u['correct']}/{u['attempted']} • {t_str}) 🔥")
             elif i < 3:
-                lines.append(f"{medals[i]}  <b>{clean_name}</b>  —  <code>{pts} {pt_lbl}</code>  ⚡")
+                lines.append(f"{medals[i]} <b>{clean_name}</b> — <code>+{xp_pts} XP</code> ({u['correct']}/{u['attempted']} • {t_str}) ⚡")
             else:
                 badge = num_emojis[i - 3] if (i - 3) < len(num_emojis) else f"#{i+1}"
-                lines.append(f"{badge}  <b>{clean_name}</b>  —  <code>{pts} {pt_lbl}</code>")
-        body = "<blockquote>" + "\n\n".join(lines) + "</blockquote>"
+                lines.append(f"{badge} <b>{clean_name}</b> — <code>+{xp_pts} XP</code> ({u['correct']}/{u['attempted']} • {t_str})")
+        body = "<blockquote>" + "\n".join(lines) + "</blockquote>"
 
     footer = (
-        f"\n\n🚀 <b>Boost your rank with daily practice & live challenges!</b>\n"
+        f"\n\n✨ <i>+2 XP per correct answer synced to Bot Leaderboard!</i>\n"
         f"❄️ <i>1v1 Frost Battle & Mini App:</i> @{CLEAN_BOT_USERNAME}"
     )
 
@@ -991,6 +1847,18 @@ def finish_group_quiz(chat_id):
 
     keys_to_delete = [pid for pid, data in active_polls.items() if data['chat_id'] == chat_id]
     for k in keys_to_delete: active_polls.pop(k, None)
+
+    if sorted_players:
+        try:
+            chart_buf = generate_group_quiz_result_image(quiz['topic_name'], total_q, quiz['timer'], sorted_players)
+            if len(msg) <= 1020:
+                bot.send_photo(chat_id, photo=chart_buf, caption=msg, reply_markup=markup, parse_mode="HTML")
+            else:
+                bot.send_photo(chat_id, photo=chart_buf)
+                bot.send_message(chat_id, msg, reply_markup=markup, parse_mode="HTML")
+            return
+        except Exception as e:
+            print(f"Group quiz chart send error: {e}")
 
     try: bot.send_message(chat_id, msg, reply_markup=markup, parse_mode="HTML")
     except Exception as e:
@@ -1022,7 +1890,7 @@ def send_welcome_menu(chat_id, first_name, user_id, lang):
     markup.row(InlineKeyboardButton("📢 STUDY MATERIAL", url=CHANNEL_LINK1, style="primary"), InlineKeyboardButton("👨‍⚕️ Help Center", url="https://t.me/errorkidk", style="primary"))
     lang_btn_text = "⚙️ भाषा बदलें (Change Lang)" if lang == 'hi' else "⚙️ Change Language"
     markup.add(InlineKeyboardButton(lang_btn_text, callback_data="show_lang_menu", style="danger"))
-    
+
     try:
         photos = bot.get_user_profile_photos(user_id)
         media = photos.photos[0][-1].file_id if photos.total_count > 0 else "https://cdn-icons-png.flaticon.com/512/3135/3135715.png"
@@ -1044,7 +1912,7 @@ def send_welcome_menu(chat_id, first_name, user_id, lang):
 
 @bot.message_handler(commands=['start'])
 def start(m):
-    if m.chat.type != 'private': return 
+    if m.chat.type != 'private': return
     uid = str(m.from_user.id)
 
     if is_maintenance() and not is_admin(uid):
@@ -1075,7 +1943,7 @@ def start(m):
     if battle_code:
         send_battle_invite_card(m.chat.id, battle_code)
         return
-        
+
     user = db_data['users'].get(uid, {})
     if 'medium' not in user:
         markup = InlineKeyboardMarkup()
@@ -1091,7 +1959,7 @@ def set_language(call):
         return bot.answer_callback_query(call.id, "❄️ Bot is under maintenance!", show_alert=True)
     bot.answer_callback_query(call.id, "Language Updated!")
     uid = str(call.from_user.id)
-    lang = call.data.split("_")[1] 
+    lang = call.data.split("_")[1]
     u = ensure_user_record(uid, call.from_user.first_name)
     u['medium'] = lang
     save_db(db_data)
@@ -1130,13 +1998,13 @@ def callback_check(call):
         if pending_code:
             send_battle_invite_card(call.message.chat.id, pending_code)
         else:
-            send_welcome_menu(call.message.chat.id, call.from_user.first_name, uid, "hi") 
+            send_welcome_menu(call.message.chat.id, call.from_user.first_name, uid, "hi")
     else: bot.answer_callback_query(call.id, "❌ Not Joined Yet!", show_alert=True)
 
 @bot.message_handler(commands=['broadcast', 'backup'])
 def admin_commands(message):
-    if not is_admin(message.from_user.id): return 
-    
+    if not is_admin(message.from_user.id): return
+
     if message.text.startswith('/broadcast'):
         msg_text = message.text.split(maxsplit=1)
         if len(msg_text) < 2: return bot.reply_to(message, "⚠️ Usage: `/broadcast Your Message`")
@@ -1144,35 +2012,35 @@ def admin_commands(message):
         success, blocked = 0, 0
         status_msg = bot.reply_to(message, f"🚀 Broadcasting to {len(users)} users...")
         for user in users:
-            try: bot.send_message(user['_id'], f"📢 <b>ANNOUNCEMENT</b>\n\n{msg_text[1]}", parse_mode="HTML"); success += 1; time.sleep(0.1) 
+            try: bot.send_message(user['_id'], f"📢 <b>ANNOUNCEMENT</b>\n\n{msg_text[1]}", parse_mode="HTML"); success += 1; time.sleep(0.1)
             except: blocked += 1
         bot.edit_message_text(f"✅ <b>Broadcast Complete!</b>\n\nSent: {success}\nFailed: {blocked}", message.chat.id, status_msg.message_id, parse_mode="HTML")
-        
+
     elif message.text.startswith('/backup'):
         bot.send_message(message.chat.id, "⏳ Creating Backup...")
         try:
             file_name = f"BiharBoard_Backup_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
             with open(file_name, "w", encoding="utf-8") as f: json.dump(db_data, f, indent=4)
             with open(file_name, "rb") as f: bot.send_document(message.chat.id, f, caption="✅ Backup DB")
-            os.remove(file_name) 
+            os.remove(file_name)
         except Exception as e: bot.reply_to(message, f"❌ Failed: {str(e)}")
 
 @bot.message_handler(content_types=['document'])
 def handle_docs(message):
-    if not is_admin(message.from_user.id): return 
+    if not is_admin(message.from_user.id): return
     try:
         file_info = bot.get_file(message.document.file_id)
         downloaded = bot.download_file(file_info.file_path)
         content = downloaded.decode('utf-8')
-        
+
         if message.caption == '/restore' and message.document.file_name.endswith('.json'):
             global db_data
             db_data = ensure_db_defaults(json.loads(content))
             save_db(db_data)
             return bot.reply_to(message, "✅ <b>Restore Successful!</b>", parse_mode="HTML")
-        
+
         meta, parsed_q = parse_txt_file(content)
-        if not meta: return bot.reply_to(message, parsed_q) 
+        if not meta: return bot.reply_to(message, parsed_q)
         db_data['questions'] = [q for q in db_data.get('questions', []) if not (q.get('path') == meta['path'] and q.get('medium', 'hi') == meta['medium'])]
         db_data['questions'].append({"path": meta['path'], "mode": meta['mode'], "medium": meta['medium'], "data": parsed_q})
         save_db(db_data)
@@ -1180,10 +2048,10 @@ def handle_docs(message):
     except Exception as e: bot.reply_to(message, f"Error: {e}")
 
 # ==========================================
-# 🌐 API ROUTES (MAIN + 1v1 BATTLE)
+# 🌐 API ROUTES (MAIN + FOLDER META + 1v1 BATTLE)
 # ==========================================
 @app.route('/')
-def index(): 
+def index():
     return render_template('quiz_hi.html') if request.args.get('lang', 'en') == 'hi' else render_template('quiz_en.html')
 
 @app.route('/api/status')
@@ -1201,7 +2069,7 @@ def get_data():
     if is_maintenance() and not is_admin(uid):
         return jsonify({"maintenance": True, "message": get_maintenance_msg()})
 
-    req_lang = request.args.get('lang', 'hi') 
+    req_lang = request.args.get('lang', 'hi')
     tree = {}
     for doc in db_data.get('questions', []):
         if doc.get('medium', 'hi') != req_lang: continue
@@ -1213,6 +2081,52 @@ def get_data():
             current_level = current_level[p]
         current_level[path[-1]] = {"data": doc['data'], "mode": doc.get('mode', 'normal')}
     return jsonify(tree)
+
+@app.route('/api/folder_meta')
+def get_folder_meta():
+    lang = request.args.get('lang', 'en')
+    prefix = f"{lang}::"
+    meta = db_data.get('folder_meta', {})
+    orders = {k[len(prefix):]: v for k, v in meta.get('orders', {}).items() if k.startswith(prefix)}
+    tags = {k[len(prefix):]: v for k, v in meta.get('tags', {}).items() if k.startswith(prefix)}
+    return jsonify({"orders": orders, "tags": tags})
+
+@app.route('/api/admin/folder_meta', methods=['POST'])
+def update_folder_meta():
+    data = request.json or {}
+    if not is_admin(data.get('uid')):
+        return jsonify({"error": "Unauthorized"}), 403
+
+    lang = str(data.get('lang', 'en'))
+    action = str(data.get('action', ''))
+    meta = db_data.setdefault('folder_meta', {"orders": {}, "tags": {}})
+    meta.setdefault("orders", {})
+    meta.setdefault("tags", {})
+
+    if action == 'reorder':
+        path_key = str(data.get('path_key', ''))
+        order_list = data.get('order', [])
+        if not isinstance(order_list, list):
+            return jsonify({"error": "Invalid order list"}), 400
+        meta['orders'][f"{lang}::{path_key}"] = [str(x) for x in order_list]
+        save_db(db_data)
+        return jsonify({"status": "ok"})
+
+    elif action == 'set_tag':
+        item_key = str(data.get('item_key', ''))
+        tag_text = str(data.get('text', '')).strip()[:18]
+        tag_color = str(data.get('color', 'gold')).strip().lower()
+        full_key = f"{lang}::{item_key}"
+        if not tag_text:
+            meta['tags'].pop(full_key, None)
+        else:
+            if tag_color not in ('gold', 'cyan', 'red', 'purple', 'green'):
+                tag_color = 'gold'
+            meta['tags'][full_key] = {"text": tag_text.upper(), "color": tag_color}
+        save_db(db_data)
+        return jsonify({"status": "ok"})
+
+    return jsonify({"error": "Unknown action"}), 400
 
 @app.route('/api/admin/delete', methods=['POST'])
 def delete_item():
@@ -1512,7 +2426,7 @@ def battle_leave():
             battle_rooms.pop(code, None)
     return jsonify({"status": "ok"})
 
-# --- USER SYNC & LEADERBOARD ---
+# --- USER SYNC & LEADERBOARD (WITH STREAKS) ---
 @app.route('/api/user/sync', methods=['POST'])
 def sync_user():
     data = request.json or {}
@@ -1525,30 +2439,13 @@ def sync_user():
     mistakes = data.get('mistakes', [])
     solved = data.get('solved', [])
     quiz_stats = data.get('quiz_stats') or {}
-    
+
     user = ensure_user_record(uid, name)
-
-    today = get_ist_today()
-    yesterday = get_ist_yesterday()
-    streak_updated = False
-    streak_bonus = 0
-
-    if user.get('last_active_date') != today:
-        if user.get('last_active_date') == yesterday:
-            user['streak'] = user.get('streak', 0) + 1
-        else:
-            user['streak'] = 1
-        user['last_active_date'] = today
-        if user['streak'] > user.get('best_streak', 0):
-            user['best_streak'] = user['streak']
-        streak_bonus = 50 if (user['streak'] % 7 == 0) else 10
-        user['xp'] = user.get('xp', 0) + streak_bonus
-        db_data['logs'].append({"uid": uid, "name": name, "score": streak_bonus, "ts": time.time()})
-        streak_updated = True
+    streak_updated, streak_bonus = update_user_daily_streak(user, uid, name, award_bonus=True)
 
     user['xp'] = max(0, user.get('xp', 0) + score_add)
-    user['name'] = name 
-    
+    user['name'] = name
+
     if score_add > 0:
         db_data['logs'].append({"uid": uid, "name": name, "score": score_add, "ts": time.time()})
 
@@ -1558,15 +2455,15 @@ def sync_user():
         st['total_correct'] = st.get('total_correct', 0) + int(quiz_stats.get('correct', 0))
         st['total_wrong'] = st.get('total_wrong', 0) + int(quiz_stats.get('wrong', 0))
         st['total_questions'] = st.get('total_questions', 0) + int(quiz_stats.get('total', 0))
-    
+
     curr_mistakes = user.get('mistakes', [])
     exist = {m['q'] for m in curr_mistakes}
     new_mistakes_for_pdf = [m for m in mistakes if m['q'] not in exist and not curr_mistakes.append(m)]
-    
+
     if solved: curr_mistakes = [m for m in curr_mistakes if m['q'] not in solved]
     user['mistakes'] = curr_mistakes
     save_db(db_data)
-    
+
     if new_mistakes_for_pdf:
         try:
             temp_dir = tempfile.gettempdir()
@@ -1590,7 +2487,7 @@ def sync_user():
             file_name = os.path.join(temp_dir, f"Mistakes_{uid}_{int(time.time())}.pdf")
             pdf.output(file_name)
             with open(file_name, 'rb') as f: bot.send_document(uid, f, caption="🚨 **Your Quiz Analytics**")
-            os.remove(file_name) 
+            os.remove(file_name)
         except: pass
 
     stats = calculate_grade_stats(user['xp'])
@@ -1627,21 +2524,43 @@ def leaderboard(filter):
     if is_maintenance() and not is_admin(uid_req):
         return jsonify({"maintenance": True, "message": get_maintenance_msg(), "top": [], "user": None})
 
+    users_dict = db_data.get('users', {})
+
     if filter == 'all':
-        users_list = sorted(list(db_data['users'].values()), key=lambda x: x.get('xp', 0), reverse=True)
-        top_100 = [{"rank": i+1, "name": u['name'], "score": u.get('xp', 0), "uid": u['_id']} for i, u in enumerate(users_list[:100])]
+        users_list = sorted(list(users_dict.values()), key=lambda x: x.get('xp', 0), reverse=True)
+        top_100 = [
+            {
+                "rank": i + 1,
+                "name": u['name'],
+                "score": u.get('xp', 0),
+                "uid": str(u['_id']),
+                "streak": int(u.get('streak', 0) or 0)
+            }
+            for i, u in enumerate(users_list[:100])
+        ]
     else:
         time_limit = time.time() - (86400 if filter == 'daily' else 604800)
-        valid_logs = [log for log in db_data['logs'] if log['ts'] > time_limit]
+        valid_logs = [log for log in db_data.get('logs', []) if log['ts'] > time_limit]
         user_scores = {}
         for log in valid_logs:
-            if log['uid'] not in user_scores: user_scores[log['uid']] = {"name": log['name'], "score": 0}
-            user_scores[log['uid']]['score'] += log['score']
+            uid = str(log['uid'])
+            if uid not in user_scores: user_scores[uid] = {"name": log['name'], "score": 0}
+            user_scores[uid]['score'] += log['score']
         sorted_users = sorted(user_scores.items(), key=lambda x: x[1]['score'], reverse=True)
-        top_100 = [{"rank": i+1, "name": u[1]['name'], "score": u[1]['score'], "uid": u[0]} for i, u in enumerate(sorted_users[:100])]
+        top_100 = [
+            {
+                "rank": i + 1,
+                "name": u[1]['name'],
+                "score": u[1]['score'],
+                "uid": u[0],
+                "streak": int(users_dict.get(u[0], {}).get('streak', 0) or 0)
+            }
+            for i, u in enumerate(sorted_users[:100])
+        ]
     return jsonify({"top": top_100, "user": next((u for u in top_100 if u['uid'] == uid_req), None)})
 
 if __name__ == "__main__":
+    setup_bot_commands()
     port = int(os.environ.get("PORT", 10000))
     t = threading.Thread(target=lambda: socketio.run(app, host="0.0.0.0", port=port, allow_unsafe_werkzeug=True))
     t.start()
