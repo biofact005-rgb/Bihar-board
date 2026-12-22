@@ -534,6 +534,207 @@
         .vs-pstatus { font-size: 0.66rem; color: #94a3b8; margin-top: 2px; font-weight: 600; }
         .vs-pstatus.locked { color: var(--success); }
 
+        /* --- ⚔️ ARCADE 1v1 ANIMATIONS (PURE GPU CSS) --- */
+        .vs-board { position: relative; overflow: visible !important; }
+        .vs-player-row { display: flex; align-items: center; gap: 8px; }
+        .vs-player.right .vs-player-row { flex-direction: row-reverse; }
+        .vs-av-wrap {
+            position: relative; width: 42px; height: 42px; border-radius: 50%; flex-shrink: 0;
+            border: 2px solid var(--primary); background: linear-gradient(135deg, #0c2448, #1e3a5f);
+            display: flex; align-items: center; justify-content: center;
+            font-family: 'Orbitron'; font-weight: 900; font-size: 0.95rem; color: var(--primary-bright);
+            transition: transform 0.2s ease;
+        }
+        .vs-player.right .vs-av-wrap { border-color: #a5b4fc; color: #e0e7ff; }
+        .vs-av-wrap img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+
+        /* Feature 5a: 3+ Streak Fire Aura */
+        .vs-av-wrap.fire-aura {
+            border-color: #fb923c !important;
+            box-shadow: 0 0 12px #f97316, 0 0 24px rgba(239, 68, 68, 0.8);
+            animation: fireAuraPulse 0.9s ease-in-out infinite alternate;
+        }
+        .vs-av-wrap.fire-aura::after {
+            content: '🔥'; position: absolute; top: -11px; right: -7px; font-size: 0.85rem;
+            filter: drop-shadow(0 0 6px #f97316); pointer-events: none;
+        }
+        @keyframes fireAuraPulse {
+            from { box-shadow: 0 0 10px #f97316, 0 0 20px rgba(239, 68, 68, 0.65); transform: scale(1); }
+            to { box-shadow: 0 0 18px #fbbf24, 0 0 32px rgba(239, 68, 68, 0.95); transform: scale(1.06); }
+        }
+
+        /* Feature 5b: Last 3s Panic Shiver */
+        .vs-av-wrap.panic-shiver {
+            animation: panicShiver 0.14s linear infinite !important;
+            border-color: #fb7185 !important;
+        }
+        .panic-sweat {
+            display: none; position: absolute; top: -13px; left: 50%; transform: translateX(-50%);
+            font-size: 0.95rem; pointer-events: none; z-index: 6;
+        }
+        .vs-av-wrap.panic-shiver .panic-sweat { display: block; }
+        @keyframes panicShiver {
+            0% { transform: translate(0, 0) rotate(0deg); }
+            25% { transform: translate(-2px, 1px) rotate(-3deg); }
+            50% { transform: translate(2px, -1px) rotate(3deg); }
+            75% { transform: translate(-2px, -1px) rotate(-2deg); }
+            100% { transform: translate(2px, 1px) rotate(2deg); }
+        }
+
+        /* Feature 4: Per-Question Top Bar Fight */
+        #bg-projectile {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            font-size: 1.8rem; pointer-events: none; z-index: 30; opacity: 0;
+        }
+        .proj-punch-right { animation: flyPunchRight 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .proj-hammer-left { animation: flyHammerLeft 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        @keyframes flyPunchRight {
+            0% { left: 16%; opacity: 1; transform: translate(-50%, -50%) scale(0.7) rotate(-15deg); }
+            65% { left: 82%; opacity: 1; transform: translate(-50%, -50%) scale(1.35) rotate(12deg); }
+            100% { left: 86%; opacity: 0; transform: translate(-50%, -50%) scale(0.9) rotate(20deg); }
+        }
+        @keyframes flyHammerLeft {
+            0% { left: 84%; opacity: 1; transform: translate(-50%, -50%) scale(0.8) rotate(30deg); }
+            65% { left: 18%; opacity: 1; transform: translate(-50%, -50%) scale(1.35) rotate(-40deg); }
+            100% { left: 14%; opacity: 0; transform: translate(-50%, -50%) scale(0.9) rotate(-60deg); }
+        }
+        .av-hit-red {
+            animation: avHitShake 0.55s ease;
+            box-shadow: 0 0 22px #ef4444 !important; border-color: #ef4444 !important;
+        }
+        @keyframes avHitShake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(7px) rotate(8deg); }
+            40% { transform: translateX(-7px) rotate(-8deg); }
+            60% { transform: translateX(5px) rotate(5deg); }
+            80% { transform: translateX(-4px); }
+        }
+        .av-happy { animation: avHappyBounce 0.65s cubic-bezier(0.34, 1.56, 0.64, 1); }
+        @keyframes avHappyBounce {
+            0%, 100% { transform: translateY(0) scale(1); }
+            40% { transform: translateY(-10px) scale(1.15); }
+            70% { transform: translateY(-4px) scale(1.05); }
+        }
+        .av-fail { animation: avFailTilt 0.7s ease; }
+        @keyframes avFailTilt {
+            0%, 100% { transform: rotate(0deg); }
+            35%, 65% { transform: rotate(-16deg) scale(0.92); }
+        }
+        .av-pop-emoji {
+            position: absolute; top: -18px; left: 50%; transform: translateX(-50%);
+            font-size: 1.15rem; pointer-events: none; z-index: 25;
+            animation: avPopUp 0.85s ease-out forwards;
+        }
+        @keyframes avPopUp {
+            0% { opacity: 0; transform: translate(-50%, 6px) scale(0.5); }
+            30% { opacity: 1; transform: translate(-50%, -6px) scale(1.2); }
+            100% { opacity: 0; transform: translate(-50%, -22px) scale(0.9); }
+        }
+
+        /* Feature 1: Quick Emoji Reaction Bar & Floating Emojis */
+        .emoji-react-bar {
+            display: flex; justify-content: space-around; align-items: center; gap: 6px;
+            margin-top: 10px; padding: 7px 10px; border-radius: 24px;
+            background: rgba(10, 24, 48, 0.9); border: 1px solid rgba(125, 211, 252, 0.25);
+            flex-shrink: 0;
+        }
+        .emoji-react-btn {
+            flex: 1; height: 40px; border-radius: 16px; border: none;
+            background: rgba(56, 189, 248, 0.08); font-size: 1.35rem;
+            display: flex; align-items: center; justify-content: center;
+            cursor: pointer; transition: transform 0.14s ease, background 0.14s ease;
+        }
+        .emoji-react-btn:active { transform: scale(1.28); background: rgba(56, 189, 248, 0.28); }
+        .floating-reaction {
+            position: fixed; bottom: 105px; font-size: 2.3rem; pointer-events: none; z-index: 10006;
+            will-change: transform, opacity;
+            animation: floatReactionUp 1.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+            filter: drop-shadow(0 6px 14px rgba(0,0,0,0.6));
+        }
+        @keyframes floatReactionUp {
+            0% { opacity: 0; transform: translateY(20px) scale(0.55) rotate(-10deg); }
+            18% { opacity: 1; transform: translateY(-20px) scale(1.2) rotate(8deg); }
+            80% { opacity: 0.95; transform: translateY(-190px) scale(1.05) rotate(-6deg); }
+            100% { opacity: 0; transform: translateY(-250px) scale(0.85) rotate(6deg); }
+        }
+
+        /* Feature 2: Opponent Choice Reveal Badge */
+        .opp-choice-badge {
+            margin-left: auto; padding: 3px 9px; border-radius: 12px; flex-shrink: 0;
+            background: linear-gradient(135deg, #818cf8, #6366f1); color: #fff;
+            font-size: 0.68rem; font-family: 'Orbitron'; font-weight: 800; letter-spacing: 0.4px;
+            box-shadow: 0 0 12px rgba(129, 140, 248, 0.65);
+            animation: oppBadgePop 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        @keyframes oppBadgePop {
+            from { opacity: 0; transform: scale(0.4); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        /* Feature 3: BONK! Start & K.O.! End Overlays */
+        .arcade-overlay {
+            display: none; position: fixed; inset: 0; z-index: 10008;
+            background: radial-gradient(circle at 50% 45%, rgba(12, 36, 72, 0.96) 0%, rgba(3, 9, 23, 0.98) 80%);
+            flex-direction: column; justify-content: center; align-items: center; overflow: hidden;
+        }
+        .arcade-stage {
+            position: relative; width: 100%; max-width: 360px; height: 150px;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .arcade-av {
+            position: absolute; width: 84px; height: 84px; border-radius: 50%;
+            border: 3px solid var(--primary-bright); background: #0c2448;
+            display: flex; align-items: center; justify-content: center;
+            font-family: 'Orbitron'; font-size: 1.8rem; font-weight: 900; color: #fff;
+            box-shadow: 0 0 26px var(--primary-glow); overflow: hidden;
+        }
+        .arcade-av img { width: 100%; height: 100%; object-fit: cover; }
+        .bonk-left-anim { animation: bonkLeft 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .bonk-right-anim { animation: bonkRight 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards; border-color: #c4b5fd; }
+        @keyframes bonkLeft {
+            0% { transform: translateX(-190px) scale(0.9); }
+            42% { transform: translateX(-32px) scale(1.12) rotate(10deg); }
+            62% { transform: translateX(-82px) scale(0.95) rotate(-12deg); }
+            100% { transform: translateX(-68px) scale(1) rotate(0deg); }
+        }
+        @keyframes bonkRight {
+            0% { transform: translateX(190px) scale(0.9); }
+            42% { transform: translateX(32px) scale(1.12) rotate(-10deg); }
+            62% { transform: translateX(82px) scale(0.95) rotate(12deg); }
+            100% { transform: translateX(68px) scale(1) rotate(0deg); }
+        }
+        .bonk-text-pop {
+            position: relative; z-index: 10; font-family: 'Orbitron'; font-size: 2.3rem; font-weight: 900;
+            color: #fde047; text-shadow: 0 0 24px rgba(251, 191, 36, 0.9), 0 4px 0 #b45309;
+            opacity: 0; animation: bonkTextAnim 1.35s ease forwards;
+        }
+        @keyframes bonkTextAnim {
+            0%, 36% { opacity: 0; transform: scale(0.3); }
+            48% { opacity: 1; transform: scale(1.25) rotate(-4deg); }
+            78% { opacity: 1; transform: scale(1.02) rotate(0deg); }
+            100% { opacity: 0; transform: scale(1.15); }
+        }
+        .bonk-shake-screen { animation: bonkScreenShake 0.4s ease 0.52s; }
+        @keyframes bonkScreenShake {
+            0%, 100% { transform: translate(0, 0); }
+            25% { transform: translate(-8px, 5px); }
+            50% { transform: translate(8px, -5px); }
+            75% { transform: translate(-5px, -3px); }
+        }
+        .ko-winner-anim { animation: koWinnerPunch 1.75s cubic-bezier(0.22, 1, 0.36, 1) forwards; border-color: #fde047; box-shadow: 0 0 32px rgba(251, 191, 36, 0.7); }
+        .ko-loser-anim { animation: koLoserFly 1.75s cubic-bezier(0.22, 1, 0.36, 1) forwards; border-color: #fb7185; }
+        @keyframes koWinnerPunch {
+            0% { transform: translateX(-85px) scale(1); }
+            32% { transform: translateX(-18px) scale(1.2) rotate(12deg); }
+            55% { transform: translateX(-45px) scale(1.08); }
+            100% { transform: translateX(0px) scale(1.18); }
+        }
+        @keyframes koLoserFly {
+            0%, 28% { transform: translateX(70px) scale(1) rotate(0deg); opacity: 1; }
+            42% { transform: translateX(95px) scale(0.9) rotate(45deg); opacity: 1; }
+            100% { transform: translate(340px, -220px) scale(0.35) rotate(760deg); opacity: 0; }
+        }
+
         .vs-bars { display: flex; gap: 6px; margin-bottom: 12px; flex-shrink: 0; }
         .vs-bar-track { flex: 1; height: 6px; background: rgba(255,255,255,0.08); border-radius: 6px; overflow: hidden; }
         .vs-bar-fill-me { height: 100%; width: 0%; background: linear-gradient(90deg, #0284c7, var(--primary-bright)); transition: width 0.4s; }
@@ -760,6 +961,26 @@
         <div style="color:#94a3b8; font-size:0.82rem;">⚡ Fast Correct = <b>+3 pts</b> | Normal = <b>+2 pts</b></div>
     </div>
 
+    <!-- Feature 3a: BONK! Match Start Overlay -->
+    <div id="bonk-overlay" class="arcade-overlay">
+        <div class="arcade-stage" id="bonk-stage">
+            <div class="arcade-av" id="bonk-av-left">P1</div>
+            <div class="arcade-av" id="bonk-av-right">P2</div>
+            <div class="bonk-text-pop" id="bonk-txt">💥 BONK!</div>
+        </div>
+        <div style="font-family:'Orbitron'; font-size:0.85rem; color:var(--primary-bright); letter-spacing:3px; margin-top:8px;">GET READY TO FIGHT!</div>
+    </div>
+
+    <!-- Feature 3b: Flying Punch K.O.! Match End Overlay -->
+    <div id="ko-overlay" class="arcade-overlay">
+        <div class="arcade-stage" id="ko-stage">
+            <div class="arcade-av" id="ko-av-winner">🏆</div>
+            <div class="arcade-av" id="ko-av-loser">😵</div>
+            <div class="bonk-text-pop" id="ko-txt" style="color:#fb7185; text-shadow:0 0 26px rgba(251,113,133,0.9), 0 4px 0 #881337;">🥊 K.O.!</div>
+        </div>
+        <div id="ko-sub" style="font-family:'Orbitron'; font-size:0.95rem; color:#fde047; letter-spacing:2px; margin-top:10px; font-weight:800;">KNOCKOUT VICTORY!</div>
+    </div>
+
     <!-- Report Wrong Question Modal -->
     <div id="report-modal" class="modal-backdrop">
         <div class="modal-box">
@@ -974,20 +1195,37 @@
 
     <!-- 1v1 LIVE BATTLE GAME SCREEN -->
     <div id="battle-game-screen" class="screen">
-        <div class="vs-board">
+        <div class="vs-board" id="bg-vs-board">
+            <div id="bg-projectile">🥊</div>
             <div class="vs-player">
-                <div class="vs-pname" id="bg-my-name">You</div>
-                <div class="vs-pscore" id="bg-my-score">0</div>
-                <div class="vs-pstatus" id="bg-my-status">Ready</div>
+                <div class="vs-player-row">
+                    <div class="vs-av-wrap" id="bg-my-av">
+                        <span class="panic-sweat">😅</span>
+                        <span id="bg-my-av-inner">Y</span>
+                    </div>
+                    <div style="min-width:0;">
+                        <div class="vs-pname" id="bg-my-name">You</div>
+                        <div class="vs-pscore" id="bg-my-score">0</div>
+                        <div class="vs-pstatus" id="bg-my-status">Ready</div>
+                    </div>
+                </div>
             </div>
             <div style="text-align:center;">
-                <div style="font-family:'Orbitron'; font-size:0.68rem; color:#94a3b8;" id="bg-q-num">Q 1/10</div>
-                <div style="background:rgba(56,189,248,0.16); border:1px solid rgba(125,211,252,0.35); color:var(--primary-bright); padding:4px 12px; border-radius:10px; font-family:'Orbitron'; font-weight:800; font-size:0.95rem; margin-top:4px;" id="bg-timer">20s</div>
+                <div style="font-family:'Orbitron'; font-size:0.66rem; color:#94a3b8;" id="bg-q-num">Q 1/10</div>
+                <div style="background:rgba(56,189,248,0.16); border:1px solid rgba(125,211,252,0.35); color:var(--primary-bright); padding:4px 10px; border-radius:10px; font-family:'Orbitron'; font-weight:800; font-size:0.92rem; margin-top:4px;" id="bg-timer">20s</div>
             </div>
             <div class="vs-player right">
-                <div class="vs-pname" id="bg-opp-name">Opponent</div>
-                <div class="vs-pscore" id="bg-opp-score">0</div>
-                <div class="vs-pstatus" id="bg-opp-status">💭 Thinking</div>
+                <div class="vs-player-row">
+                    <div class="vs-av-wrap" id="bg-opp-av">
+                        <span class="panic-sweat">😅</span>
+                        <span id="bg-opp-av-inner">O</span>
+                    </div>
+                    <div style="min-width:0;">
+                        <div class="vs-pname" id="bg-opp-name">Opponent</div>
+                        <div class="vs-pscore" id="bg-opp-score">0</div>
+                        <div class="vs-pstatus" id="bg-opp-status">💭 Thinking</div>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -1005,6 +1243,15 @@
         </div>
 
         <div id="bg-opts"></div>
+
+        <!-- Feature 1: Quick Emoji Reaction Bar -->
+        <div class="emoji-react-bar" id="bg-emoji-bar">
+            <button class="emoji-react-btn" onclick="sendBattleEmoji('🔥')">🔥</button>
+            <button class="emoji-react-btn" onclick="sendBattleEmoji('😂')">😂</button>
+            <button class="emoji-react-btn" onclick="sendBattleEmoji('😱')">😱</button>
+            <button class="emoji-react-btn" onclick="sendBattleEmoji('👏')">👏</button>
+            <button class="emoji-react-btn" onclick="sendBattleEmoji('🩴')">🩴</button>
+        </div>
 
         <div id="bg-wait-banner" style="display:none; text-align:center; padding:12px; margin-top:8px; border-radius:14px; background:rgba(56,189,248,0.12); border:var(--border); color:#bae6fd; font-size:0.84rem; font-weight:600;">
             ⏳ Answer locked! Waiting for next question...
@@ -1536,7 +1783,12 @@
             sessionToken: 0,
             renderedQIdx: -1,
             localAnsweredIdx: -1,
-            finishedShown: false
+            finishedShown: false,
+            bonkShown: false,
+            fightTriggeredIdx: -1,
+            oppBadgeShownIdx: -1,
+            seenReactionIds: new Set(),
+            lastReactTs: 0
         };
 
         function stopBattlePolling() {
@@ -1783,6 +2035,7 @@
                 body: JSON.stringify({
                     uid: user.id,
                     name: user.first_name,
+                    photo_url: user.photo_url || '',
                     topic: 'ALL',
                     folder_prefix: battleSelection.mode === 'folder' ? battleSelection.folderPrefix : '',
                     chapter_paths: battleSelection.mode === 'chapters' ? battleSelection.chapterPaths : [],
@@ -1803,6 +2056,10 @@
                 battleState.renderedQIdx = -1;
                 battleState.localAnsweredIdx = -1;
                 battleState.finishedShown = false;
+                battleState.bonkShown = false;
+                battleState.fightTriggeredIdx = -1;
+                battleState.oppBadgeShownIdx = -1;
+                battleState.seenReactionIds = new Set();
 
                 document.getElementById('b-room-code').innerText = d.code;
                 document.getElementById('b-wait-meta').innerText = `${d.topic} • ${d.total_q} Qs • ${battleConfig.timer}s`;
@@ -1826,6 +2083,7 @@
                 body: JSON.stringify({
                     uid: user.id,
                     name: user.first_name,
+                    photo_url: user.photo_url || '',
                     code: code
                 })
             })
@@ -1840,6 +2098,10 @@
                 battleState.renderedQIdx = -1;
                 battleState.localAnsweredIdx = -1;
                 battleState.finishedShown = false;
+                battleState.bonkShown = false;
+                battleState.fightTriggeredIdx = -1;
+                battleState.oppBadgeShownIdx = -1;
+                battleState.seenReactionIds = new Set();
                 let dock = document.querySelector('.dock-container');
                 if(dock) dock.style.display = 'none';
                 startBattlePolling();
@@ -1920,15 +2182,19 @@
                     document.getElementById('battle-countdown-overlay').style.display = 'none';
                     document.querySelectorAll('.screen').forEach(s => s.style.display = 'none');
                     document.getElementById('battle-game-screen').style.display = 'flex';
+                    if(!battleState.bonkShown && d.current_idx === 0) {
+                        battleState.bonkShown = true;
+                        playBonkIntro(d.me, d.opponent);
+                    }
                     renderBattlePlaying(d);
                 }
                 else if(d.status === 'finished') {
                     stopBattlePolling();
-                    renderBattleResult(d);
+                    playKoThenResult(d);
                     return;
                 }
 
-                const nextDelay = (d.status === 'countdown') ? 500 : 1000;
+                const nextDelay = (d.status === 'countdown') ? 450 : 750;
                 battleState.pollTimer = setTimeout(() => pollBattleOnce(token), nextDelay);
             })
             .catch(() => {
@@ -1938,9 +2204,193 @@
             });
         }
 
+        function setAvatarEl(el, playerObj) {
+            if(!el) return;
+            const p = playerObj || {};
+            const url = p.photo_url || '';
+            const initial = ((p.name || 'P').trim()[0] || 'P').toUpperCase();
+            if(url) {
+                if(el.dataset.url !== url) {
+                    el.dataset.url = url;
+                    el.innerHTML = `<img src="${url}" onerror="this.remove();">`;
+                }
+            } else {
+                if(el.dataset.url !== 'init_' + initial) {
+                    el.dataset.url = 'init_' + initial;
+                    el.innerText = initial;
+                }
+            }
+        }
+
+        function spawnBattleReaction(emoji, side) {
+            const el = document.createElement('div');
+            el.className = 'floating-reaction';
+            el.innerText = emoji;
+            const jitter = Math.floor(Math.random() * 26) - 13;
+            if(side === 'me') {
+                el.style.left = (16 + jitter * 0.35) + '%';
+            } else {
+                el.style.right = (16 + jitter * 0.35) + '%';
+            }
+            document.body.appendChild(el);
+            setTimeout(() => el.remove(), 1550);
+        }
+
+        function sendBattleEmoji(emoji) {
+            const now = Date.now();
+            if(now - battleState.lastReactTs < 1100 || !battleState.code) return;
+            battleState.lastReactTs = now;
+            triggerHaptic('light');
+            spawnBattleReaction(emoji, 'me');
+
+            fetch('/api/battle/react', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ uid: user.id, code: battleState.code, emoji: emoji })
+            })
+            .then(r => r.json())
+            .then(d => {
+                if(d && d.id) battleState.seenReactionIds.add(d.id);
+            }).catch(() => {});
+        }
+
+        function playBonkIntro(me, opp) {
+            const ov = document.getElementById('bonk-overlay');
+            const avL = document.getElementById('bonk-av-left');
+            const avR = document.getElementById('bonk-av-right');
+            const txt = document.getElementById('bonk-txt');
+            const stage = document.getElementById('bonk-stage');
+            if(!ov) return;
+
+            setAvatarEl(avL, me);
+            setAvatarEl(avR, opp);
+            avL.className = 'arcade-av';
+            avR.className = 'arcade-av';
+            txt.className = 'bonk-text-pop';
+            stage.className = 'arcade-stage';
+
+            ov.style.display = 'flex';
+            void ov.offsetWidth;
+            avL.classList.add('bonk-left-anim');
+            avR.classList.add('bonk-right-anim');
+            stage.classList.add('bonk-shake-screen');
+
+            setTimeout(() => { triggerHaptic('heavy'); }, 520);
+            setTimeout(() => { ov.style.display = 'none'; }, 1480);
+        }
+
+        function playKoThenResult(d) {
+            if(d.is_draw) {
+                renderBattleResult(d);
+                return;
+            }
+            const ov = document.getElementById('ko-overlay');
+            const avW = document.getElementById('ko-av-winner');
+            const avL = document.getElementById('ko-av-loser');
+            const sub = document.getElementById('ko-sub');
+            if(!ov) return renderBattleResult(d);
+
+            const iWon = String(d.winner_uid) === String(user.id);
+            const winnerObj = iWon ? d.me : d.opponent;
+            const loserObj = iWon ? d.opponent : d.me;
+
+            setAvatarEl(avW, winnerObj);
+            setAvatarEl(avL, loserObj);
+            sub.innerText = iWon ? '🥊 KNOCKOUT VICTORY!' : `🥊 ${(winnerObj && winnerObj.name) || 'OPPONENT'} LANDED K.O.!`;
+
+            avW.className = 'arcade-av';
+            avL.className = 'arcade-av';
+            ov.style.display = 'flex';
+            void ov.offsetWidth;
+            avW.classList.add('ko-winner-anim');
+            avL.classList.add('ko-loser-anim');
+
+            setTimeout(() => { triggerHaptic('heavy'); }, 520);
+            setTimeout(() => {
+                ov.style.display = 'none';
+                renderBattleResult(d);
+            }, 1850);
+        }
+
+        function popAvatarEmoji(avWrap, emoji) {
+            if(!avWrap) return;
+            const pop = document.createElement('span');
+            pop.className = 'av-pop-emoji';
+            pop.innerText = emoji;
+            avWrap.appendChild(pop);
+            setTimeout(() => pop.remove(), 900);
+        }
+
+        function triggerTopBarFight(myRight, oppRight) {
+            const myAv = document.getElementById('bg-my-av');
+            const oppAv = document.getElementById('bg-opp-av');
+            const proj = document.getElementById('bg-projectile');
+            if(!myAv || !oppAv || !proj) return;
+
+            myAv.classList.remove('av-hit-red', 'av-happy', 'av-fail');
+            oppAv.classList.remove('av-hit-red', 'av-happy', 'av-fail');
+            proj.className = '';
+            void proj.offsetWidth;
+
+            if(myRight && !oppRight) {
+                proj.innerText = '🥊';
+                proj.classList.add('proj-punch-right');
+                setTimeout(() => {
+                    oppAv.classList.add('av-hit-red');
+                    popAvatarEmoji(oppAv, '💥');
+                    triggerHaptic('medium');
+                }, 380);
+            } else if(!myRight && oppRight) {
+                proj.innerText = '🔨';
+                proj.classList.add('proj-hammer-left');
+                setTimeout(() => {
+                    myAv.classList.add('av-hit-red');
+                    popAvatarEmoji(myAv, '💫');
+                    if(settings.vib && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('error');
+                }, 380);
+            } else if(myRight && oppRight) {
+                myAv.classList.add('av-happy');
+                oppAv.classList.add('av-happy');
+                popAvatarEmoji(myAv, '✨');
+                popAvatarEmoji(oppAv, '✨');
+            } else {
+                myAv.classList.add('av-fail');
+                oppAv.classList.add('av-fail');
+                popAvatarEmoji(myAv, '🤦‍♂️');
+                popAvatarEmoji(oppAv, '💀');
+            }
+        }
+
         function renderBattlePlaying(d) {
-            const me = d.me || { name: user.first_name, score: 0, answered: false };
-            const opp = d.opponent || { name: 'Opponent', score: 0, answered: false };
+            const me = d.me || { name: user.first_name, score: 0, answered: false, streak: 0 };
+            const opp = d.opponent || { name: 'Opponent', score: 0, answered: false, streak: 0 };
+
+            // Update Avatars
+            setAvatarEl(document.getElementById('bg-my-av-inner'), me);
+            setAvatarEl(document.getElementById('bg-opp-av-inner'), opp);
+
+            // Feature 5a: 3+ Streak Fire Aura
+            const myAvWrap = document.getElementById('bg-my-av');
+            const oppAvWrap = document.getElementById('bg-opp-av');
+            if(myAvWrap) myAvWrap.classList.toggle('fire-aura', (me.streak || 0) >= 3);
+            if(oppAvWrap) oppAvWrap.classList.toggle('fire-aura', (opp.streak || 0) >= 3);
+
+            // Feature 5b: Last 3s Panic Shiver
+            const isPanicWindow = (d.time_left > 0 && d.time_left <= 3 && !d.both_done);
+            if(myAvWrap) myAvWrap.classList.toggle('panic-shiver', isPanicWindow && !me.answered);
+            if(oppAvWrap) oppAvWrap.classList.toggle('panic-shiver', isPanicWindow && !opp.answered);
+
+            // Feature 1: Process incoming Emoji Reactions from Opponent
+            if(Array.isArray(d.reactions)) {
+                d.reactions.forEach(r => {
+                    if(!battleState.seenReactionIds.has(r.id)) {
+                        battleState.seenReactionIds.add(r.id);
+                        if(String(r.uid) !== String(user.id)) {
+                            spawnBattleReaction(r.emoji, 'opp');
+                        }
+                    }
+                });
+            }
 
             document.getElementById('bg-my-name').innerText = me.name;
             document.getElementById('bg-my-score').innerText = me.score;
@@ -2001,6 +2451,25 @@
                     allOpts[me.choice].classList.add('wrong');
                 }
                 document.getElementById('bg-wait-banner').style.display = 'block';
+
+                // Feature 2: Opponent Choice Reveal Badge
+                if(d.both_done && battleState.oppBadgeShownIdx !== d.current_idx) {
+                    battleState.oppBadgeShownIdx = d.current_idx;
+                    if(opp.choice !== null && opp.choice >= 0 && allOpts[opp.choice]) {
+                        const badge = document.createElement('span');
+                        badge.className = 'opp-choice-badge';
+                        badge.innerText = '👤 Opponent';
+                        allOpts[opp.choice].appendChild(badge);
+                    }
+                }
+
+                // Feature 4: Per-Question Top Bar Fight
+                if(d.both_done && battleState.fightTriggeredIdx !== d.current_idx) {
+                    battleState.fightTriggeredIdx = d.current_idx;
+                    const myRight = (me.choice === d.question.ans);
+                    const oppRight = (opp.choice === d.question.ans);
+                    triggerTopBarFight(myRight, oppRight);
+                }
             }
         }
 
