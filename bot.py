@@ -803,19 +803,27 @@ def advance_battle_state(room):
         elapsed = now - room['q_start_time']
 
         if all_answered and room['advance_at'] == 0:
-            room['advance_at'] = now + 1.6
+            room['advance_at'] = now + 2.2
+            room['updated_at'] = now
+        elif elapsed >= room['timer'] and room['advance_at'] == 0:
+            for p in p_list:
+                if idx not in p['answers']:
+                    p['answers'][idx] = {"choice": -1, "points": 0, "is_fast": False}
+                    p['streak'] = 0
+            room['advance_at'] = now + 2.0
             room['updated_at'] = now
 
         should_advance = False
         if room['advance_at'] > 0 and now >= room['advance_at']:
             should_advance = True
-        elif elapsed >= (room['timer'] + 1.5):
+        elif elapsed >= (room['timer'] + 2.5):
             should_advance = True
 
         if should_advance:
             for p in p_list:
                 if idx not in p['answers']:
                     p['answers'][idx] = {"choice": -1, "points": 0, "is_fast": False}
+                    p['streak'] = 0
             room['current_idx'] += 1
             room['advance_at'] = 0
             room['updated_at'] = now
@@ -2200,6 +2208,7 @@ def battle_create():
         return jsonify({"error": "Under Maintenance"})
 
     name = str(data.get('name', 'Player 1'))[:24]
+    photo_url = str(data.get('photo_url') or '')[:300]
     topic = str(data.get('topic', 'ALL'))
     chapter_paths = data.get('chapter_paths') or []
     folder_prefix = str(data.get('folder_prefix') or '').strip()
@@ -2253,10 +2262,12 @@ def battle_create():
             "xp_awarded": False,
             "winner_uid": None,
             "is_draw": False,
+            "reactions": [],
+            "reaction_seq": 0,
             "players": {
                 uid: {
-                    "uid": uid, "name": name, "score": 0,
-                    "correct": 0, "fast_hits": 0, "xp_reward": 0, "answers": {}
+                    "uid": uid, "name": name, "photo_url": photo_url, "score": 0,
+                    "correct": 0, "fast_hits": 0, "streak": 0, "xp_reward": 0, "answers": {}
                 }
             }
         }
@@ -2277,6 +2288,7 @@ def battle_join():
         return jsonify({"error": "Under Maintenance"})
 
     name = str(data.get('name', 'Player 2'))[:24]
+    photo_url = str(data.get('photo_url') or '')[:300]
     code = str(data.get('code', '')).strip()
 
     with battle_lock:
@@ -2287,6 +2299,8 @@ def battle_join():
 
         if uid in room['players']:
             room['players'][uid]['name'] = name
+            if photo_url:
+                room['players'][uid]['photo_url'] = photo_url
             return jsonify({"status": "ok", "code": code})
 
         if room['status'] != 'waiting' or len(room['players']) >= 2:
@@ -2294,8 +2308,8 @@ def battle_join():
 
         now = time.time()
         room['players'][uid] = {
-            "uid": uid, "name": name, "score": 0,
-            "correct": 0, "fast_hits": 0, "xp_reward": 0, "answers": {}
+            "uid": uid, "name": name, "photo_url": photo_url, "score": 0,
+            "correct": 0, "fast_hits": 0, "streak": 0, "xp_reward": 0, "answers": {}
         }
         room['status'] = 'countdown'
         room['countdown_start'] = now
@@ -2342,6 +2356,9 @@ def battle_state(code):
         if room['status'] == 'countdown':
             countdown_left = max(1, int(round(3.0 - (now - room['countdown_start']))))
 
+        both_done = room['advance_at'] > 0
+        recent_reactions = [r for r in room.get('reactions', []) if (now - r.get('ts', 0)) <= 6.0]
+
         resp = {
             "status": room['status'],
             "code": room['code'],
@@ -2352,19 +2369,25 @@ def battle_state(code):
             "countdown_left": countdown_left,
             "time_left": time_left,
             "reveal": reveal,
+            "both_done": both_done,
             "question": q_payload,
+            "reactions": recent_reactions,
             "me": {
-                "uid": me['uid'], "name": me['name'], "score": me['score'],
-                "correct": me['correct'], "fast_hits": me['fast_hits'],
-                "xp_reward": me['xp_reward'], "answered": my_ans_obj is not None,
+                "uid": me['uid'], "name": me['name'], "photo_url": me.get('photo_url', ''),
+                "score": me['score'], "correct": me['correct'], "fast_hits": me['fast_hits'],
+                "streak": me.get('streak', 0), "xp_reward": me['xp_reward'],
+                "answered": my_ans_obj is not None,
                 "choice": my_ans_obj['choice'] if my_ans_obj else None,
                 "points": my_ans_obj['points'] if my_ans_obj else 0,
                 "is_fast": my_ans_obj['is_fast'] if my_ans_obj else False
             } if me else None,
             "opponent": {
-                "uid": opp['uid'], "name": opp['name'], "score": opp['score'],
-                "correct": opp['correct'], "fast_hits": opp['fast_hits'],
-                "answered": opp_ans_obj is not None
+                "uid": opp['uid'], "name": opp['name'], "photo_url": opp.get('photo_url', ''),
+                "score": opp['score'], "correct": opp['correct'], "fast_hits": opp['fast_hits'],
+                "streak": opp.get('streak', 0),
+                "answered": opp_ans_obj is not None,
+                "choice": opp_ans_obj['choice'] if (both_done and opp_ans_obj) else None,
+                "points": opp_ans_obj['points'] if (both_done and opp_ans_obj) else 0
             } if opp else None,
             "winner_uid": room.get('winner_uid'),
             "is_draw": room.get('is_draw', False)
@@ -2412,11 +2435,13 @@ def battle_answer():
             is_fast = elapsed <= (room['timer'] * 0.5)
             points = 3 if is_fast else 2
             player['correct'] += 1
+            player['streak'] = player.get('streak', 0) + 1
             if is_fast:
                 player['fast_hits'] += 1
         else:
             is_fast = False
             points = 0
+            player['streak'] = 0
 
         player['score'] += points
         player['answers'][q_idx] = {"choice": choice, "points": points, "is_fast": is_fast}
@@ -2446,6 +2471,25 @@ def battle_leave():
         if room and room['status'] == 'waiting' and uid in room['players']:
             battle_rooms.pop(code, None)
     return jsonify({"status": "ok"})
+
+@app.route('/api/battle/react', methods=['POST'])
+def battle_react():
+    data = request.json or {}
+    uid = str(data.get('uid', ''))
+    code = str(data.get('code', '')).strip()
+    emoji = str(data.get('emoji', '')).strip()
+    if emoji not in ('🔥', '😂', '😱', '👏', '🩴'):
+        return jsonify({"error": "Invalid emoji"}), 400
+    with battle_lock:
+        room = battle_rooms.get(code)
+        if not room or uid not in room.get('players', {}):
+            return jsonify({"error": "Room not active"}), 404
+        room['reaction_seq'] = room.get('reaction_seq', 0) + 1
+        r_obj = {"id": room['reaction_seq'], "uid": uid, "emoji": emoji, "ts": time.time()}
+        room.setdefault('reactions', []).append(r_obj)
+        if len(room['reactions']) > 15:
+            room['reactions'] = room['reactions'][-15:]
+    return jsonify({"status": "ok", "id": r_obj['id']})
 
 # --- USER SYNC & LEADERBOARD (WITH STREAKS) ---
 @app.route('/api/user/sync', methods=['POST'])
