@@ -746,8 +746,18 @@ def get_battle_topics_list(lang='en'):
         res.append({"name": k, "label": f"🧊 {k} ({topics[k]} Qs)", "count": topics[k]})
     return res
 
-def collect_battle_questions(topic='ALL', lang='en'):
+def collect_battle_questions(topic='ALL', lang='en', chapter_paths=None, folder_prefix=None):
     pool = []
+    target_chapters = None
+    if chapter_paths:
+        target_chapters = {
+            "/".join(seg.strip().lower() for seg in str(cp).split("/") if seg.strip())
+            for cp in chapter_paths if str(cp).strip()
+        }
+    prefix_parts = None
+    if folder_prefix and str(folder_prefix).strip().upper() != 'ALL':
+        prefix_parts = [seg.strip().lower() for seg in str(folder_prefix).split("/") if seg.strip()]
+
     for doc in db_data.get('questions', []):
         if doc.get('medium', 'hi') != lang:
             continue
@@ -757,10 +767,20 @@ def collect_battle_questions(topic='ALL', lang='en'):
         qs = doc.get('data', [])
         if not qs:
             continue
-        if topic == 'ALL':
+
+        norm_parts = [p.strip().lower() for p in path if p.strip()]
+        norm_str = "/".join(norm_parts)
+
+        if target_chapters:
+            if norm_str in target_chapters:
+                pool.extend(qs)
+        elif prefix_parts:
+            if len(norm_parts) >= len(prefix_parts) and norm_parts[:len(prefix_parts)] == prefix_parts:
+                pool.extend(qs)
+        elif topic == 'ALL':
             pool.extend(qs)
         else:
-            if any(p.strip().lower() == topic.strip().lower() for p in path):
+            if any(p == topic.strip().lower() for p in norm_parts):
                 pool.extend(qs)
     return pool
 
@@ -2181,6 +2201,9 @@ def battle_create():
 
     name = str(data.get('name', 'Player 1'))[:24]
     topic = str(data.get('topic', 'ALL'))
+    chapter_paths = data.get('chapter_paths') or []
+    folder_prefix = str(data.get('folder_prefix') or '').strip()
+    topic_label = str(data.get('topic_label') or '').strip()[:42]
     lang = str(data.get('lang', 'en'))
     count = int(data.get('count', 10))
     timer_sec = int(data.get('timer', 20))
@@ -2188,14 +2211,20 @@ def battle_create():
     count = max(3, min(count, 25))
     timer_sec = max(10, min(timer_sec, 60))
 
-    pool = collect_battle_questions(topic, lang)
-    if not pool:
+    pool = collect_battle_questions(
+        topic=topic,
+        lang=lang,
+        chapter_paths=chapter_paths if isinstance(chapter_paths, list) else None,
+        folder_prefix=folder_prefix or None
+    )
+    if not pool and not chapter_paths and not folder_prefix:
         pool = collect_battle_questions('ALL', lang)
     if not pool:
-        return jsonify({"error": "No questions available for battle!"})
+        return jsonify({"error": "No questions found in selected topic/chapters!"})
 
     random.shuffle(pool)
     selected_qs = pool[:min(count, len(pool))]
+    display_topic = topic_label or ("All Mix" if topic == "ALL" else topic)
 
     with battle_lock:
         cleanup_old_battles()
@@ -2212,7 +2241,7 @@ def battle_create():
         battle_rooms[code] = {
             "code": code,
             "status": "waiting",
-            "topic": "All Mix" if topic == "ALL" else topic,
+            "topic": display_topic,
             "timer": timer_sec,
             "questions": selected_qs,
             "current_idx": 0,
