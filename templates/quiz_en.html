@@ -424,6 +424,50 @@
         }
 
         /* --- 1v1 BATTLE ARENA STYLES --- */
+        .battle-picker-trigger {
+            width: 100%; padding: 14px 16px; margin-top: 8px; border-radius: 14px;
+            background: rgba(4, 12, 26, 0.85); border: 1px solid rgba(125, 211, 252, 0.42);
+            color: #f0f9ff; display: flex; align-items: center; justify-content: space-between;
+            gap: 10px; cursor: pointer; text-align: left;
+        }
+        .bp-modal-box {
+            width: 100%; max-width: 400px; max-height: 82dvh;
+            background: #08152b; border: 1px solid rgba(125, 211, 252, 0.38);
+            border-radius: 22px; padding: 18px; display: flex; flex-direction: column;
+            box-shadow: 0 20px 55px rgba(0, 0, 0, 0.82);
+        }
+        .bp-breadcrumb {
+            font-size: 0.74rem; color: #7dd3fc; margin-top: 3px;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .bp-list {
+            flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
+            min-height: 120px; margin: 10px 0 12px; padding-right: 2px;
+        }
+        .bp-row {
+            width: 100%; padding: 12px 13px; margin-bottom: 8px; border-radius: 13px;
+            background: rgba(14, 32, 62, 0.85); border: 1px solid rgba(125, 211, 252, 0.18);
+            display: flex; align-items: center; gap: 11px; cursor: pointer;
+            contain: layout style paint;
+        }
+        .bp-row.bp-selected {
+            border-color: var(--primary); background: rgba(56, 189, 248, 0.18);
+        }
+        .bp-check {
+            width: 20px; height: 20px; border-radius: 6px; border: 2px solid #475569;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 0.74rem; font-weight: 800; flex-shrink: 0; color: transparent;
+        }
+        .bp-row.bp-selected .bp-check {
+            background: var(--primary); border-color: var(--primary); color: #020617;
+        }
+        .bp-mix-btn {
+            width: 100%; padding: 11px 14px; border-radius: 12px;
+            background: linear-gradient(135deg, rgba(56, 189, 248, 0.18), rgba(129, 140, 248, 0.22));
+            border: 1px solid rgba(125, 211, 252, 0.45); color: var(--primary-bright);
+            font-family: 'Orbitron'; font-size: 0.76rem; font-weight: 700;
+            cursor: pointer; text-align: center; margin-top: 10px;
+        }
         .ice-select {
             width: 100%; padding: 14px 16px; border-radius: 14px;
             background: rgba(4, 12, 26, 0.82); border: 1px solid rgba(125, 211, 252, 0.35);
@@ -761,6 +805,31 @@
         </div>
     </div>
 
+    <!-- 1v1 Battle Nested Folder & Multi-Chapter Picker Modal -->
+    <div id="battle-picker-modal" class="modal-backdrop">
+        <div class="bp-modal-box">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                <div style="min-width:0; flex:1;">
+                    <div style="font-family:'Orbitron'; color:var(--primary-bright); font-size:0.95rem; font-weight:800;">📚 SELECT TOPIC / CHAPTERS</div>
+                    <div id="bp-breadcrumb" class="bp-breadcrumb">Class 12</div>
+                </div>
+                <button id="bp-back-btn" class="tactile-press" onclick="bpGoBack()" style="display:none; padding:6px 12px; border-radius:10px; background:rgba(56,189,248,0.14); border:1px solid rgba(125,211,252,0.35); color:#e0f2fe; font-family:'Orbitron'; font-size:0.72rem; font-weight:700; cursor:pointer; flex-shrink:0;">🔙 BACK</button>
+            </div>
+
+            <div style="display:flex; gap:8px;">
+                <button id="bp-mix-here-btn" class="bp-mix-btn tactile-press" style="flex:1;" onclick="bpSelectMixHere()">🔀 MIX ALL FROM HERE</button>
+                <button id="bp-clear-btn" class="bp-mix-btn tactile-press" style="display:none; width:auto; padding:11px 13px; background:rgba(251,113,133,0.14); border-color:rgba(251,113,133,0.45); color:#fda4af;" onclick="bpClearChapters()">✖ CLEAR</button>
+            </div>
+
+            <div id="bp-list" class="bp-list"></div>
+
+            <div style="display:flex; gap:8px; margin-top:4px;">
+                <button class="tactile-press" onclick="closeBattlePicker()" style="padding:13px 16px; background:transparent; border:1px solid #334155; color:#94a3b8; border-radius:13px; font-family:'Orbitron'; font-size:0.76rem; font-weight:700; cursor:pointer;">CANCEL</button>
+                <button id="bp-confirm-btn" class="btn-primary-ice tactile-press" onclick="bpConfirmSelection()" style="flex:1; padding:13px; font-size:0.8rem;">✅ CONFIRM</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Glacier Door Transition -->
     <div id="door-overlay" class="door-overlay">
         <div class="door-panel door-left"></div>
@@ -843,10 +912,14 @@
 
         <div id="battle-create-panel">
             <div class="glass-box">
-                <label style="font-size:0.76rem; color:#bae6fd; font-family:'Orbitron'; letter-spacing:1px;">SELECT SUBJECT / TOPIC</label>
-                <select id="b-topic" class="ice-select">
-                    <option value="ALL">🔀 All Random Mix</option>
-                </select>
+                <label style="font-size:0.76rem; color:#bae6fd; font-family:'Orbitron'; letter-spacing:1px;">SELECT TOPIC / CHAPTERS</label>
+                <div class="battle-picker-trigger tactile-press" onclick="openBattlePicker()">
+                    <div style="min-width:0; flex:1;">
+                        <div id="b-topic-label" style="font-weight:700; font-size:0.93rem; color:#f0f9ff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">🔀 All Random Mix</div>
+                        <div id="b-topic-sub" style="font-size:0.72rem; color:#7dd3fc; margin-top:2px;">Tap to browse PW, PYQ, Subjects & Chapters</div>
+                    </div>
+                    <span style="font-size:1.35rem; color:var(--primary-bright); font-weight:700;">›</span>
+                </div>
 
                 <label style="font-size:0.76rem; color:#bae6fd; font-family:'Orbitron'; letter-spacing:1px; display:block; margin-top:18px;">QUESTIONS COUNT</label>
                 <div class="time-btn-row" id="b-count-row">
@@ -1447,6 +1520,15 @@
         // ⚔️ CRASH-PROOF 1v1 FROST BATTLE CLIENT
         // ==========================================
         let battleConfig = { count: 10, timer: 20 };
+        let battleSelection = {
+            mode: 'all',          // 'all' | 'folder' | 'chapters'
+            folderPrefix: '',
+            chapterPaths: [],
+            label: 'All Random Mix',
+            sub: 'Tap to browse folders & chapters'
+        };
+        let bpNavPath = [];
+        let bpTempChapters = [];
         let battleState = {
             code: null,
             shareLink: "",
@@ -1466,26 +1548,210 @@
             document.getElementById('battle-countdown-overlay').style.display = 'none';
         }
 
+        function updateBattleTopicTriggerUI() {
+            const lbl = document.getElementById('b-topic-label');
+            const sub = document.getElementById('b-topic-sub');
+            if(lbl) lbl.innerText = battleSelection.mode === 'all' ? '🔀 All Random Mix' : '📘 ' + battleSelection.label;
+            if(sub) sub.innerText = battleSelection.sub || 'Tap to change folders or chapters';
+        }
+
+        function getBpRootPath() {
+            const roots = Object.keys(fullData || {});
+            if(roots.length === 1 && fullData[roots[0]] && !Array.isArray(fullData[roots[0]].data)) {
+                return [roots[0]];
+            }
+            return [];
+        }
+
+        function countSelectedChaptersQs(chapPaths) {
+            let total = 0;
+            chapPaths.forEach(cp => {
+                let ref = fullData;
+                cp.split('/').forEach(seg => { ref = ref ? ref[seg] : null; });
+                if(ref && Array.isArray(ref.data)) total += ref.data.length;
+            });
+            return total;
+        }
+
+        function openBattlePicker() {
+            if(!fullData || Object.keys(fullData).length === 0) {
+                return tg.showAlert("Loading chapters... please try again in a moment!");
+            }
+            bpNavPath = getBpRootPath();
+            bpTempChapters = [...(battleSelection.chapterPaths || [])];
+            renderBattlePicker();
+            document.getElementById('battle-picker-modal').style.display = 'flex';
+        }
+
+        function closeBattlePicker() {
+            document.getElementById('battle-picker-modal').style.display = 'none';
+        }
+
+        function bpGoBack() {
+            const rootLen = getBpRootPath().length;
+            if(bpNavPath.length > rootLen) {
+                bpNavPath.pop();
+                renderBattlePicker();
+            }
+        }
+
+        function bpClearChapters() {
+            bpTempChapters = [];
+            renderBattlePicker();
+        }
+
+        function bpSelectMixHere() {
+            let ref = fullData;
+            bpNavPath.forEach(k => { ref = ref ? ref[k] : null; });
+            const stats = countNodeStats(ref);
+            const rootLen = getBpRootPath().length;
+
+            if(bpNavPath.length <= rootLen) {
+                battleSelection = {
+                    mode: 'all',
+                    folderPrefix: '',
+                    chapterPaths: [],
+                    label: 'All Random Mix',
+                    sub: `All Folders • ${stats.questions} Qs`
+                };
+            } else {
+                const folderName = bpNavPath[bpNavPath.length - 1];
+                const shortTrail = bpNavPath.slice(rootLen).join(' › ');
+                battleSelection = {
+                    mode: 'folder',
+                    folderPrefix: bpNavPath.join('/'),
+                    chapterPaths: [],
+                    label: `${folderName} (Mix)`,
+                    sub: `${shortTrail} • ${stats.questions} Qs`
+                };
+            }
+            updateBattleTopicTriggerUI();
+            closeBattlePicker();
+            showToast('🔀', 'TOPIC SELECTED', battleSelection.label);
+        }
+
+        function bpConfirmSelection() {
+            if(bpTempChapters.length === 0) {
+                return bpSelectMixHere();
+            }
+            const totalQs = countSelectedChaptersQs(bpTempChapters);
+            let label = '';
+            if(bpTempChapters.length === 1) {
+                const parts = bpTempChapters[0].split('/');
+                label = parts[parts.length - 1];
+            } else {
+                const firstParts = bpTempChapters[0].split('/');
+                const parentName = firstParts.length >= 2 ? firstParts[firstParts.length - 2] : 'Custom';
+                label = `${parentName} (${bpTempChapters.length} Chaps)`;
+            }
+            battleSelection = {
+                mode: 'chapters',
+                folderPrefix: '',
+                chapterPaths: [...bpTempChapters],
+                label: label,
+                sub: `${bpTempChapters.length} Chapter${bpTempChapters.length === 1 ? '' : 's'} Selected • ${totalQs} Qs`
+            };
+            updateBattleTopicTriggerUI();
+            closeBattlePicker();
+            showToast('✅', 'CHAPTERS LOCKED', `${bpTempChapters.length} chapter(s) • ${totalQs} Qs`);
+        }
+
+        function renderBattlePicker() {
+            let ref = fullData;
+            bpNavPath.forEach(k => { ref = ref ? ref[k] : null; });
+            const list = document.getElementById('bp-list');
+            const bc = document.getElementById('bp-breadcrumb');
+            const backBtn = document.getElementById('bp-back-btn');
+            const mixBtn = document.getElementById('bp-mix-here-btn');
+            const clearBtn = document.getElementById('bp-clear-btn');
+            const confirmBtn = document.getElementById('bp-confirm-btn');
+            if(!list) return;
+
+            const rootLen = getBpRootPath().length;
+            bc.innerText = bpNavPath.length ? bpNavPath.join(' › ') : 'All Archives';
+            backBtn.style.display = bpNavPath.length > rootLen ? 'block' : 'none';
+
+            const curName = bpNavPath.length > rootLen ? bpNavPath[bpNavPath.length - 1] : 'All Folders';
+            mixBtn.innerText = `🔀 MIX ALL: ${curName.toUpperCase()}`;
+
+            if(bpTempChapters.length > 0) {
+                const selQs = countSelectedChaptersQs(bpTempChapters);
+                clearBtn.style.display = 'block';
+                confirmBtn.innerText = `✅ CONFIRM (${bpTempChapters.length} CH • ${selQs} Qs)`;
+            } else {
+                clearBtn.style.display = 'none';
+                confirmBtn.innerText = '✅ USE FOLDER MIX';
+            }
+
+            list.innerHTML = '';
+            if(!ref) return;
+
+            const rawKeys = Object.keys(ref);
+            const keys = getOrderedKeysForPath(bpNavPath, rawKeys);
+
+            keys.forEach(k => {
+                const child = ref[k];
+                const isChap = child && Array.isArray(child.data);
+                const fullKey = bpNavPath.concat([k]).join('/');
+                const row = document.createElement('div');
+                row.className = 'bp-row tactile-press';
+
+                if(isChap) {
+                    const isSel = bpTempChapters.includes(fullKey);
+                    if(isSel) row.classList.add('bp-selected');
+                    const qLen = child.data.length;
+                    row.innerHTML = `
+                        <div class="bp-check">✓</div>
+                        <div class="item-main-col">
+                            <div class="item-title-txt" style="font-size:0.88rem;">${k}</div>
+                            <div class="item-sub-count">📝 ${qLen} Question${qLen === 1 ? '' : 's'}</div>
+                        </div>
+                    `;
+                    row.onclick = () => {
+                        if(bpTempChapters.includes(fullKey)) {
+                            bpTempChapters = bpTempChapters.filter(x => x !== fullKey);
+                        } else {
+                            bpTempChapters.push(fullKey);
+                        }
+                        renderBattlePicker();
+                    };
+                } else {
+                    const stats = countNodeStats(child);
+                    let subParts = [];
+                    if(stats.folders > 0) subParts.push(`${stats.folders} Folder${stats.folders === 1 ? '' : 's'}`);
+                    if(stats.chapters > 0) subParts.push(`${stats.chapters} Ch`);
+                    subParts.push(`${stats.questions} Qs`);
+
+                    // Show subtle badge if user already selected chapters inside this sub-folder
+                    const insideCount = bpTempChapters.filter(cp => cp.startsWith(fullKey + '/')).length;
+                    const badgeHtml = insideCount > 0
+                        ? `<span style="background:rgba(56,189,248,0.22); border:1px solid var(--primary); color:var(--primary-bright); font-family:'Orbitron'; font-size:0.64rem; padding:2px 7px; border-radius:10px; font-weight:700;">${insideCount} ✓</span>`
+                        : `<span style="color:#7dd3fc; font-size:1.2rem; font-weight:700;">›</span>`;
+
+                    row.innerHTML = `
+                        <span style="font-size:1.35rem; flex-shrink:0;">🧊</span>
+                        <div class="item-main-col">
+                            <div class="item-title-txt" style="font-size:0.9rem;">${k}</div>
+                            <div class="item-sub-count">📂 ${subParts.join(' • ')}</div>
+                        </div>
+                        ${badgeHtml}
+                    `;
+                    row.onclick = () => {
+                        bpNavPath.push(k);
+                        renderBattlePicker();
+                    };
+                }
+                list.appendChild(row);
+            });
+        }
+
         function openBattleLobby() {
             stopBattlePolling();
             showScreen('battle-lobby-screen');
             let dock = document.querySelector('.dock-container');
             if(dock) dock.style.display = 'none';
             switchBattleTab('create');
-
-            fetch('/api/battle/topics?lang=en')
-            .then(r => r.json())
-            .then(d => {
-                const sel = document.getElementById('b-topic');
-                if(!sel || !d.topics) return;
-                sel.innerHTML = '';
-                d.topics.forEach(t => {
-                    const opt = document.createElement('option');
-                    opt.value = t.name;
-                    opt.innerText = t.label;
-                    sel.appendChild(opt);
-                });
-            }).catch(() => {});
+            updateBattleTopicTriggerUI();
         }
 
         function switchBattleTab(which) {
@@ -1511,15 +1777,16 @@
             const btn = document.getElementById('btn-create-room');
             btn.disabled = true;
             btn.innerText = "⏳ CREATING...";
-            const topicVal = document.getElementById('b-topic').value || 'ALL';
-
             fetch('/api/battle/create', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({
                     uid: user.id,
                     name: user.first_name,
-                    topic: topicVal,
+                    topic: 'ALL',
+                    folder_prefix: battleSelection.mode === 'folder' ? battleSelection.folderPrefix : '',
+                    chapter_paths: battleSelection.mode === 'chapters' ? battleSelection.chapterPaths : [],
+                    topic_label: battleSelection.label || 'All Random Mix',
                     lang: 'en',
                     count: battleConfig.count,
                     timer: battleConfig.timer
@@ -1588,7 +1855,8 @@
 
         function shareBattleInvite() {
             if(!battleState.shareLink) return;
-            const text = encodeURIComponent(`⚔️ Join my 1v1 Frost Battle on BSEB Quiz Pro!\n🔑 Room Code: ${battleState.code}\n⚡ Fast Answer = +3 Speed Bonus!`);
+            const tLbl = battleSelection.label || 'All Random Mix';
+            const text = encodeURIComponent(`⚔️ Join my 1v1 Frost Battle on BSEB Quiz Pro!\n📘 Topic: ${tLbl}\n🔑 Room Code: ${battleState.code}\n⚡ Fast Answer = +3 Speed Bonus!`);
             const url = encodeURIComponent(battleState.shareLink);
             tg.openTelegramLink(`https://t.me/share/url?url=${url}&text=${text}`);
         }
