@@ -1144,10 +1144,12 @@
 
                 <label style="font-size:0.76rem; color:#bae6fd; font-family:'Orbitron'; letter-spacing:1px; display:block; margin-top:18px;">QUESTIONS COUNT</label>
                 <div class="time-btn-row" id="b-count-row">
-                    <div class="time-btn tactile-press" onclick="selectBattleCount(this, 5)">5 Qs</div>
-                    <div class="time-btn active tactile-press" onclick="selectBattleCount(this, 10)">10 Qs</div>
-                    <div class="time-btn tactile-press" onclick="selectBattleCount(this, 15)">15 Qs</div>
+                    <div class="time-btn tactile-press" onclick="selectBattleCount(this, 5)">5</div>
+                    <div class="time-btn active tactile-press" onclick="selectBattleCount(this, 10)">10</div>
+                    <div class="time-btn tactile-press" onclick="selectBattleCount(this, 20)">20</div>
+                    <div class="time-btn tactile-press" onclick="selectBattleCount(this, 'ALL')">ALL</div>
                 </div>
+                <input type="number" id="b-custom-count" min="1" max="500" inputmode="numeric" placeholder="Or type any custom count (e.g. 30, 50...)" oninput="onBattleCustomCount(this)" style="width:100%; margin-top:10px; padding:11px 14px; border-radius:12px; background:rgba(4,12,26,0.85); border:1px solid rgba(125,211,252,0.28); color:#f0f9ff; font-family:'Orbitron'; font-size:0.84rem; text-align:center;">
 
                 <label style="font-size:0.76rem; color:#bae6fd; font-family:'Orbitron'; letter-spacing:1px; display:block; margin-top:18px;">TIMER PER QUESTION</label>
                 <div class="time-btn-row" id="b-timer-row">
@@ -1730,6 +1732,55 @@
         }
 
         let deepLinkHandled = false;
+        let dataLoadedOnce = false;
+        let metaLoadedOnce = false;
+
+        function loadQuestionBank(serverVersion, forceRefresh = false) {
+            const verKey = 'bseb_en_data_ver';
+            const dataKey = 'bseb_en_data_cache';
+
+            if(!forceRefresh && serverVersion) {
+                try {
+                    const cachedVer = localStorage.getItem(verKey);
+                    const cachedRaw = localStorage.getItem(dataKey);
+                    if(String(cachedVer) === String(serverVersion) && cachedRaw) {
+                        const parsed = JSON.parse(cachedRaw);
+                        if(parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) {
+                            fullData = parsed;
+                            dataLoadedOnce = true;
+                            return;
+                        }
+                    }
+                } catch(e) {}
+            }
+
+            if(dataLoadedOnce && !forceRefresh) return;
+
+            fetch(`/api/get_data?lang=en&uid=${user.id}`)
+            .then(r => r.json())
+            .then(d => {
+                if(d.maintenance) { handleMaintenanceState(true, d.message, false); return; }
+                fullData = d;
+                dataLoadedOnce = true;
+                try {
+                    if(serverVersion) localStorage.setItem(verKey, String(serverVersion));
+                    localStorage.setItem(dataKey, JSON.stringify(d));
+                } catch(e) {}
+            }).catch(e => console.log("DB Get Error", e));
+        }
+
+        function loadFolderMetaOnce(force = false) {
+            if(metaLoadedOnce && !force) return;
+            fetch('/api/folder_meta?lang=en')
+            .then(r => r.json())
+            .then(m => {
+                if(m && m.orders) {
+                    folderMeta = m;
+                    metaLoadedOnce = true;
+                }
+            }).catch(() => {});
+        }
+
         function checkMaintenanceStatus(isManualRetry = false) {
             fetch(`/api/status?uid=${user.id}`)
             .then(r => r.json())
@@ -1737,6 +1788,8 @@
                 const blocked = handleMaintenanceState(d.maintenance, d.message, d.is_admin);
                 if(!blocked) {
                     if(isManualRetry) showToast('❄️', 'WE ARE BACK LIVE!', 'Welcome back to BSEB Quiz Pro');
+                    loadQuestionBank(d.data_version, false);
+                    loadFolderMetaOnce(false);
                     sync();
                     if(!deepLinkHandled && deepLinkBattleCode && /^\d{4}$/.test(deepLinkBattleCode)) {
                         deepLinkHandled = true;
@@ -1745,7 +1798,11 @@
                 } else if(isManualRetry) {
                     tg.showAlert("Still under maintenance. Please try again shortly!");
                 }
-            }).catch(() => sync());
+            }).catch(() => {
+                loadQuestionBank(null, false);
+                loadFolderMetaOnce(false);
+                sync();
+            });
         }
 
         checkMaintenanceStatus(false);
@@ -2017,6 +2074,16 @@
             document.querySelectorAll('#b-count-row .time-btn').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
             battleConfig.count = val;
+            const inp = document.getElementById('b-custom-count');
+            if(inp) inp.value = '';
+        }
+
+        function onBattleCustomCount(inp) {
+            const v = parseInt(inp.value, 10);
+            if(!isNaN(v) && v > 0) {
+                document.querySelectorAll('#b-count-row .time-btn').forEach(b => b.classList.remove('active'));
+                battleConfig.count = v;
+            }
         }
 
         function selectBattleTimer(btn, val) {
@@ -2585,19 +2652,6 @@
         }
     
         function sync(addScore=0, quizStats=null) {
-            fetch(`/api/get_data?lang=en&uid=${user.id}`)
-            .then(r=>r.json())
-            .then(d => {
-                if(d.maintenance) { handleMaintenanceState(true, d.message, false); return; }
-                fullData = d;
-            }).catch(e => console.log("DB Get Error", e));
-
-            fetch('/api/folder_meta?lang=en')
-            .then(r=>r.json())
-            .then(m => {
-                if(m && m.orders) folderMeta = m;
-            }).catch(() => {});
-
             fetch('/api/user/sync', {
                 method:'POST', 
                 headers:{'Content-Type':'application/json'},
@@ -3355,6 +3409,7 @@
             fetch('/api/admin/delete', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({uid: user.id, path: path, target: target}) })
             .then(r=>r.json()).then(d=>{
                 if(d.status) {
+                    try { localStorage.removeItem('bseb_en_data_ver'); localStorage.removeItem('bseb_en_data_cache'); } catch(e) {}
                     fetch(`/api/get_data?lang=en&uid=${user.id}`).then(r=>r.json()).then(data => { fullData = data; renderFolder(); });
                 } else tg.showAlert(d.error);
             });
