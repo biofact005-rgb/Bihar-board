@@ -15,7 +15,7 @@ from flask import Flask, render_template, request, jsonify
 from flask_socketio import SocketIO, emit, join_room, leave_room
 import random, string
 from flask_cors import CORS
-import threading, os, time, io, re
+import threading, os, time, io, re, gzip
 import json
 import html
 from datetime import datetime, timedelta
@@ -79,6 +79,7 @@ def ensure_db_defaults(data):
     data.setdefault("settings", {})
     data["settings"].setdefault("maintenance", False)
     data["settings"].setdefault("maintenance_msg", DEFAULT_MAINT_MSG)
+    data["settings"].setdefault("data_version", 1)
     data.setdefault("folder_meta", {})
     data["folder_meta"].setdefault("orders", {})
     data["folder_meta"].setdefault("tags", {})
@@ -121,6 +122,13 @@ def is_admin(uid):
 
 def is_maintenance():
     return bool(db_data.get('settings', {}).get('maintenance', False))
+
+def get_data_version():
+    return int(db_data.get('settings', {}).get('data_version', 1) or 1)
+
+def bump_data_version():
+    db_data.setdefault('settings', {})
+    db_data['settings']['data_version'] = get_data_version() + 1
 
 def get_maintenance_msg():
     return db_data.get('settings', {}).get('maintenance_msg', DEFAULT_MAINT_MSG)
@@ -2056,6 +2064,7 @@ def handle_docs(message):
         if message.caption == '/restore' and message.document.file_name.endswith('.json'):
             global db_data
             db_data = ensure_db_defaults(json.loads(content))
+            bump_data_version()
             save_db(db_data)
             return bot.reply_to(message, "✅ <b>Restore Successful!</b>", parse_mode="HTML")
 
@@ -2063,6 +2072,7 @@ def handle_docs(message):
         if not meta: return bot.reply_to(message, parsed_q)
         db_data['questions'] = [q for q in db_data.get('questions', []) if not (q.get('path') == meta['path'] and q.get('medium', 'hi') == meta['medium'])]
         db_data['questions'].append({"path": meta['path'], "mode": meta['mode'], "medium": meta['medium'], "data": parsed_q})
+        bump_data_version()
         save_db(db_data)
         bot.reply_to(message, f"☁️ Saved in [{meta['medium'].upper()}]: {' ➔ '.join(meta['path'])}\n({len(parsed_q)} Qs)")
     except Exception as e: bot.reply_to(message, f"Error: {e}")
@@ -2070,6 +2080,37 @@ def handle_docs(message):
 # ==========================================
 # 🌐 API ROUTES (MAIN + FOLDER META + 1v1 BATTLE)
 # ==========================================
+@app.after_request
+def compress_response(response):
+    try:
+        if (
+            response.status_code != 200
+            or response.direct_passthrough
+            or 'Content-Encoding' in response.headers
+        ):
+            return response
+        accept_enc = request.headers.get('Accept-Encoding', '')
+        if 'gzip' not in accept_enc.lower():
+            return response
+        ctype = response.content_type or ''
+        if not any(t in ctype for t in ('application/json', 'text/html', 'text/plain', 'text/css', 'javascript')):
+            return response
+        raw_data = response.get_data()
+        if len(raw_data) < 500:
+            return response
+        compressed = gzip.compress(raw_data, compresslevel=6)
+        response.set_data(compressed)
+        response.headers['Content-Encoding'] = 'gzip'
+        response.headers['Vary'] = 'Accept-Encoding'
+        response.headers['Content-Length'] = str(len(compressed))
+    except Exception:
+        pass
+    return response
+
+@app.route('/health')
+def health_check():
+    return "ok", 200
+
 @app.route('/')
 def index():
     return render_template('quiz_hi.html') if request.args.get('lang', 'en') == 'hi' else render_template('quiz_en.html')
@@ -2080,7 +2121,8 @@ def api_status():
     return jsonify({
         "maintenance": is_maintenance(),
         "message": get_maintenance_msg(),
-        "is_admin": is_admin(uid)
+        "is_admin": is_admin(uid),
+        "data_version": get_data_version()
     })
 
 @app.route('/api/get_data')
@@ -2155,6 +2197,7 @@ def delete_item():
     target_path = data.get('path', []) + [data.get('target')]
     try:
         db_data['questions'] = [q for q in db_data.get('questions', []) if not (q.get('path', [])[:len(target_path)] == target_path)]
+        bump_data_version()
         save_db(db_data)
         return jsonify({"status": "deleted"})
     except Exception as e: return jsonify({"error": str(e)})
@@ -2214,10 +2257,8 @@ def battle_create():
     folder_prefix = str(data.get('folder_prefix') or '').strip()
     topic_label = str(data.get('topic_label') or '').strip()[:42]
     lang = str(data.get('lang', 'en'))
-    count = int(data.get('count', 10))
+    raw_count = data.get('count', 10)
     timer_sec = int(data.get('timer', 20))
-
-    count = max(3, min(count, 25))
     timer_sec = max(10, min(timer_sec, 60))
 
     pool = collect_battle_questions(
@@ -2232,7 +2273,11 @@ def battle_create():
         return jsonify({"error": "No questions found in selected topic/chapters!"})
 
     random.shuffle(pool)
-    selected_qs = pool[:min(count, len(pool))]
+    if str(raw_count).strip().upper() == 'ALL' or int(raw_count or 0) <= 0:
+        selected_qs = pool
+    else:
+        count = max(1, min(int(raw_count), len(pool)))
+        selected_qs = pool[:count]
     display_topic = topic_label or ("All Mix" if topic == "ALL" else topic)
 
     with battle_lock:
