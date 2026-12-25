@@ -80,6 +80,7 @@ def ensure_db_defaults(data):
     data["settings"].setdefault("maintenance", False)
     data["settings"].setdefault("maintenance_msg", DEFAULT_MAINT_MSG)
     data["settings"].setdefault("data_version", 1)
+    data["settings"].setdefault("bandwidth", {"month": "", "bytes": 0})
     data.setdefault("folder_meta", {})
     data["folder_meta"].setdefault("orders", {})
     data["folder_meta"].setdefault("tags", {})
@@ -129,6 +130,37 @@ def get_data_version():
 def bump_data_version():
     db_data.setdefault('settings', {})
     db_data['settings']['data_version'] = get_data_version() + 1
+
+bandwidth_lock = threading.Lock()
+_unsaved_bw_bytes = 0
+
+def get_ist_month():
+    return datetime.now(tz).strftime('%Y-%m')
+
+def record_outbound_bytes(n_bytes):
+    global _unsaved_bw_bytes
+    if not n_bytes or n_bytes <= 0:
+        return
+    need_flush = False
+    with bandwidth_lock:
+        cur_month = get_ist_month()
+        bw = db_data.setdefault('settings', {}).setdefault('bandwidth', {"month": cur_month, "bytes": 0})
+        if bw.get('month') != cur_month:
+            bw['month'] = cur_month
+            bw['bytes'] = 0
+        bw['bytes'] = int(bw.get('bytes', 0)) + int(n_bytes)
+        _unsaved_bw_bytes += int(n_bytes)
+        if _unsaved_bw_bytes >= 1048576:  # Flush every 1 MB
+            _unsaved_bw_bytes = 0
+            need_flush = True
+    if need_flush:
+        save_db(db_data)
+
+def format_bandwidth(n_bytes):
+    mb = float(n_bytes or 0) / (1024.0 * 1024.0)
+    if mb >= 1024.0:
+        return f"{mb / 1024.0:.2f} GB"
+    return f"{mb:.1f} MB"
 
 def get_maintenance_msg():
     return db_data.get('settings', {}).get('maintenance_msg', DEFAULT_MAINT_MSG)
@@ -1149,6 +1181,12 @@ def admin_stats_command(m):
 
     maint_txt = "🔴 ON" if is_maintenance() else "🟢 OFF (Live)"
 
+    cur_month = get_ist_month()
+    bw_obj = db_data.get('settings', {}).get('bandwidth', {})
+    bw_bytes = int(bw_obj.get('bytes', 0)) if bw_obj.get('month') == cur_month else 0
+    bw_pct = round((bw_bytes / (5.0 * 1024 * 1024 * 1024)) * 100.0, 2)
+    bw_str = f"{format_bandwidth(bw_bytes)} / 5 GB ({bw_pct}%)"
+
     msg = (
         f"📊 <b>BSEB QUIZ PRO — ADMIN ANALYTICS</b>\n\n"
         f"<blockquote>👥 <b>Total Users:</b> <code>{total_users:,}</code>\n"
@@ -1159,6 +1197,7 @@ def admin_stats_command(m):
         f"<blockquote>🎯 <b>Quizzes Played:</b> <code>{total_quizzes:,}</code>\n"
         f"✅ <b>Answers Logged:</b> <code>{total_ans:,}</code> ({avg_acc}% Avg Accuracy)</blockquote>\n\n"
         f"⚔️ <b>Live 1v1 Rooms:</b> <code>{len(battle_rooms)}</code>   •   👥 <b>Live Group Quizzes:</b> <code>{len(active_group_quizzes)}</code>\n"
+        f"📶 <b>Est. Bandwidth ({cur_month}):</b> <code>{bw_str}</code>\n"
         f"📡 <b>Maintenance:</b> {maint_txt}"
     )
     bot.send_message(m.chat.id, msg, parse_mode="HTML")
@@ -2103,6 +2142,14 @@ def compress_response(response):
         response.headers['Content-Encoding'] = 'gzip'
         response.headers['Vary'] = 'Accept-Encoding'
         response.headers['Content-Length'] = str(len(compressed))
+    except Exception:
+        pass
+    try:
+        cl = response.headers.get('Content-Length')
+        if cl and str(cl).isdigit():
+            record_outbound_bytes(int(cl))
+        elif not response.direct_passthrough:
+            record_outbound_bytes(len(response.get_data()))
     except Exception:
         pass
     return response
