@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>BSEB Quiz Pro — Winter Edition</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Orbitron:wght@500;700;900&family=Noto+Naskh+Arabic:wght@500;700&display=swap" rel="stylesheet">
     <!-- KaTeX for Textbook-Quality Math Rendering -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
     <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
@@ -55,6 +55,11 @@
         /* --- KATEX MATH STYLING --- */
         .katex { font-size: 1.08em; color: #f0f9ff; }
         .katex-display { margin: 8px 0; overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
+        .urdu-text {
+            font-family: 'Noto Naskh Arabic', 'Poppins', sans-serif !important;
+            direction: rtl; text-align: right; line-height: 1.9 !important; font-size: 1.08rem !important;
+        }
+        .opt-btn.urdu-text { justify-content: flex-start; }
 
         /* --- TACTILE RIPPLE & SPRING PRESS UI --- */
         .ripple-wave {
@@ -1595,6 +1600,14 @@
             } catch(e) {}
         }
 
+        const URDU_REGEX = /[\u0600-\u06FF]/;
+        function applyUrduStyle(el) {
+            if(!el) return;
+            const hasUrdu = URDU_REGEX.test(el.textContent || '');
+            el.classList.toggle('urdu-text', hasUrdu);
+            el.setAttribute('dir', hasUrdu ? 'rtl' : 'ltr');
+        }
+
         // ==========================================
         // ❄️ 3D DEPTH SNOWFALL + TAP ICE SPARKLES ENGINE
         // ==========================================
@@ -2494,6 +2507,7 @@
 
                 const qTxtEl = document.getElementById('bg-q-txt');
                 qTxtEl.innerText = d.question.q;
+                applyUrduStyle(qTxtEl);
                 renderMathIn(qTxtEl);
 
                 const optsDiv = document.getElementById('bg-opts');
@@ -2504,6 +2518,7 @@
                     const btn = document.createElement('div');
                     btn.className = 'opt-btn tactile-press';
                     btn.innerText = optText;
+                    applyUrduStyle(btn);
                     btn.onclick = (e) => submitBattleAnswer(d.current_idx, i, btn, e);
                     optsDiv.appendChild(btn);
                 });
@@ -3179,6 +3194,7 @@
 
             const qTxtEl = document.getElementById('q-txt');
             qTxtEl.innerText = q.q;
+            applyUrduStyle(qTxtEl);
             renderMathIn(qTxtEl);
             renderPalette(); 
 
@@ -3187,6 +3203,7 @@
             
             q.opts.forEach((o, i)=>{
                 let d = document.createElement('div'); d.className='opt-btn tactile-press'; d.innerText=o;
+                applyUrduStyle(d);
                 if(!alreadyAnswered) { d.onclick = (e) => check(i, d, e); } optsDiv.appendChild(d);
             });
             renderMathIn(optsDiv);
@@ -3435,12 +3452,14 @@
             filteredData.forEach((item) => {
                 let div = document.createElement('div'); div.className = 'q-container'; div.style.marginBottom = '15px'; div.style.padding = '16px';
                 let originalIndex = reviewData.indexOf(item) + 1;
-                let html = `<div style="font-weight:bold; margin-bottom:10px; font-size:0.95rem; color:#f0f9ff;">Q${originalIndex}: ${item.q}</div>`;
+                let qUrduCls = URDU_REGEX.test(item.q || '') ? ' class="urdu-text" dir="rtl"' : '';
+                let html = `<div${qUrduCls} style="font-weight:bold; margin-bottom:10px; font-size:0.95rem; color:#f0f9ff;">Q${originalIndex}: ${item.q}</div>`;
                 item.opts.forEach((opt, optIdx) => {
                     let color = '#cbd5e1'; let bg = 'rgba(12, 28, 54, 0.45)'; let border = '1px solid rgba(125, 211, 252, 0.14)';
                     if (optIdx === item.ans) { color = '#6ee7b7'; bg = 'rgba(52, 211, 153, 0.14)'; border = '1px solid #34d399'; } 
                     else if (optIdx === item.user_ans && item.user_ans !== item.ans) { color = '#fda4af'; bg = 'rgba(251, 113, 133, 0.14)'; border = '1px solid #fb7185'; }
-                    html += `<div style="padding:10px; margin-bottom:6px; border-radius:10px; background:${bg}; border:${border}; color:${color}; font-size:0.86rem;">${opt}</div>`;
+                    let oUrduCls = URDU_REGEX.test(opt || '') ? ' class="urdu-text" dir="rtl"' : '';
+                    html += `<div${oUrduCls} style="padding:10px; margin-bottom:6px; border-radius:10px; background:${bg}; border:${border}; color:${color}; font-size:0.86rem;">${opt}</div>`;
                 });
                 if(item.user_ans === -1) { html += `<div style="margin-top:10px; color:var(--gold); font-size:0.8rem; font-weight:bold; text-align:center;">⚠️ SKIPPED</div>`; }
                 div.innerHTML = html;
